@@ -3,7 +3,7 @@ const CFG = {
   url: 'https://mvgctjybdmswosrnicwr.supabase.co',
   anon: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im12Z2N0anliZG1zd29zcm5pY3dyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTg2NTk0NjksImV4cCI6MjExNDIzNTQ2OX0.4TpM6a1-xgvoUCfnmWbBHkToDTq9iy5zQqOTyvovc7I'
 };
-const S = { session: null, me: null, projects: [], project: null, items: [], tasks: [], members: [], agents: [], tab: 'overview' };
+const S = { session: null, me: null, projects: [], project: null, items: [], tasks: [], members: [], agents: [], tab: 'room' };
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -62,6 +62,8 @@ async function loadProject(id) {
     api('/rest/v1/profiles?select=id,display_name,handle,kind&kind=eq.agent&order=created_at.desc')
   ]);
   S.items = items; S.tasks = tasks; S.members = members.map(m => ({ ...m.profile, role: m.role })); S.agents = agents;
+  ROOM.sel = null; ROOM.notes = []; ROOM.feed = [];
+  await loadRoom();
 }
 
 /* ---------- render ---------- */
@@ -106,13 +108,13 @@ function renderProject() {
   $('#topActions').innerHTML = '<button class="btn" data-go="invite">دعوة</button><button class="btn" data-go="agent">+ وكيل</button><button class="btn primary" data-go="task">+ تاسك</button>';
   const v = $('#view'); v.innerHTML = '';
   const tabs = el('div', 'pill-row');
-  [['overview', 'الحصيلة'], ['tasks', 'التاسكات'], ['items', 'البنود'], ['people', 'الأعضاء'], ['agents', 'الوكلاء'], ['connect', 'اربط وكيلك']]
-    .forEach(([k, label]) => { const b = el('button', 'pill' + (S.tab === k ? ' on' : ''), label); b.onclick = () => { S.tab = k; renderProject(); }; tabs.append(b); });
+  [['room', 'الغرفة'], ['overview', 'الحصيلة'], ['tasks', 'التاسكات'], ['people', 'الأعضاء'], ['agents', 'الوكلاء'], ['connect', 'اربط وكيلك']]
+    .forEach(([k, label]) => { const b = el('button', 'pill' + (S.tab === k ? ' on' : ''), label); b.onclick = () => { S.tab = k; if (k === 'room') roomSubscribe(); else roomUnsubscribe(); renderProject(); }; tabs.append(b); });
   v.append(tabs);
 
+  if (S.tab === 'room') { roomSubscribe(); return renderRoom(v); }
   if (S.tab === 'overview') return renderOverview(v);
   if (S.tab === 'tasks') return renderTasks(v);
-  if (S.tab === 'items') return renderItems(v);
   if (S.tab === 'people') return renderPeople(v);
   if (S.tab === 'agents') return renderAgents(v);
   if (S.tab === 'connect') return renderConnect(v);
