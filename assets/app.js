@@ -45,7 +45,58 @@ async function signUp(email, pass, name) {
 }
 async function loadMe() {
   const rows = await api('/rest/v1/profiles?select=*&id=eq.' + S.session.user.id);
-  S.me = rows[0] || { id: S.session.user.id, display_name: S.session.user.email, kind: 'human' };
+  if (rows && rows.length) { S.me = rows[0]; return; }
+  const email = (S.session.user && S.session.user.email) || '';
+  const base = (email.split('@')[0] || 'user').toLowerCase().replace(/[^a-z0-9_]/g, '') || 'user';
+  const row = { id: S.session.user.id, kind: 'human', email: email || null, display_name: base, handle: base + Math.floor(Math.random() * 90 + 10) };
+  try { await api('/rest/v1/profiles', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify([row]) }); } catch (e) { }
+  const again = await api('/rest/v1/profiles?select=*&id=eq.' + S.session.user.id);
+  S.me = (again && again[0]) || row;
+}
+
+function sessionFromHash() {
+  const h = location.hash || '';
+  if (!h.includes('access_token')) return null;
+  const p = new URLSearchParams(h.replace(/^#/, ''));
+  const at = p.get('access_token');
+  if (!at) return null;
+  let payload = {};
+  try { payload = JSON.parse(atob(at.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); } catch (e) { }
+  history.replaceState(null, '', location.pathname + location.search);
+  return { access_token: at, refresh_token: p.get('refresh_token'), user: { id: payload.sub, email: payload.email } };
+}
+
+async function sendMagicLink(email) {
+  const redirect = location.origin + location.pathname;
+  const res = await fetch(CFG.url + '/auth/v1/otp?redirect_to=' + encodeURIComponent(redirect), {
+    method: 'POST', headers: { apikey: CFG.anon, 'content-type': 'application/json' },
+    body: JSON.stringify({ email, create_user: true, gotrue_meta_security: {} })
+  });
+  if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.msg || d.message || ('HTTP ' + res.status)); }
+  return true;
+}
+
+function modalMagic() {
+  openModal('<h2>دخول بلينك على الإيميل</h2><div class="form-grid">' +
+    '<p class="muted">مش محتاج باسورد. هبعتلك لينك على إيميلك، تدوس عليه وتدخل على طول.</p>' +
+    '<label>الإيميل<input id="mEmail" type="email" placeholder="name@example.com"></label>' +
+    '</div><div class="actions"><button class="btn primary" id="mSend">ابعت اللينك</button><button class="btn ghost" id="mCancel">إلغاء</button></div>');
+  $('#mCancel').onclick = closeModal;
+  $('#mSend').onclick = async () => {
+    const email = $('#mEmail').value.trim();
+    if (!email) return toast('اكتب الإيميل');
+    const b = $('#mSend'); b.disabled = true; b.textContent = 'بيتبعت…';
+    try {
+      await sendMagicLink(email);
+      openModal('<h2>شوف إيميلك</h2><p class="muted">بعتنا لينك دخول على <b>' + esc(email) + '</b>. افتح الرسالة واضغط «Sign in» — هترجع على الموقع وانت داخل.</p>' +
+        '<p class="muted" style="font-size:12.5px">اللينك بيشتغل مرة واحدة وبيخلص بسرعة. لو مجاش، بص في الـSpam.</p>' +
+        '<div class="actions"><button class="btn ghost" id="ok">تم</button></div>');
+      $('#ok').onclick = closeModal;
+    } catch (e) {
+      toast('مش اتبعت: ' + e.message);
+      b.disabled = false; b.textContent = 'ابعت اللينك';
+    }
+  };
 }
 
 /* ---------- data ---------- */
@@ -549,6 +600,8 @@ async function route() {
 
 /* ---------- boot ---------- */
 (function boot() {
+  const fromHash = sessionFromHash();
+  if (fromHash) saveSession(fromHash);
   const saved = localStorage.getItem('kasto.s');
   if (saved) { try { S.session = JSON.parse(saved); } catch { } }
 
@@ -592,6 +645,8 @@ async function route() {
     }
   });
 
+  const magicBtn = $('#magicBtn');
+  if (magicBtn) magicBtn.onclick = (e) => { e.preventDefault(); modalMagic(); };
   $('#inviteBtn').onclick = modalInvite;
   $('#whoBtn').onclick = () => { S.view = 'settings'; render(); };
   $('#bellBtn').onclick = () => toast(S.feed.length ? S.feed.length + ' حدث جديد' : 'مفيش إشعارات جديدة');
