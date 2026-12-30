@@ -126,7 +126,9 @@ const CANVAS = {
     // cards with a remembered position first, so auto-placed ones flow around them
     const fixed = cards.filter(c => savedOf(c));
     const flow = cards.filter(c => !savedOf(c));
-    fixed.forEach(c => { const p = savedOf(c); place(c, p.x, p.y); });
+    const maxX = Math.max(80, (this.wrap.clientWidth || 900) - 260);
+    const maxY = Math.max(80, (this.wrap.clientHeight || 600) - 150);
+    fixed.forEach(c => { const p = savedOf(c); place(c, Math.min(Math.max(16, p.x), maxX), Math.min(Math.max(16, p.y), maxY)); });
     let i = 0;
     flow.forEach(c => {
       const avail = Math.max(300, this.wrap.clientWidth || 900);
