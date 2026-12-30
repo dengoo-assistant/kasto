@@ -609,6 +609,8 @@ async function route() {
 /* ---------- boot ---------- */
 (function boot() {
   const fromHash = sessionFromHash();
+  const wantRoute = new URLSearchParams(location.search).get('r');
+  if (wantRoute) { history.replaceState(null, '', location.pathname + '#' + (wantRoute.startsWith('/') ? wantRoute : '/' + wantRoute)); }
   if (fromHash) saveSession(fromHash);
   const saved = localStorage.getItem('kasto.s');
   if (saved) { try { S.session = JSON.parse(saved); } catch { } }
