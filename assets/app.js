@@ -680,6 +680,13 @@ async function route() {
   });
 
   window.addEventListener('hashchange', route);
+  if (false) {
+    setTimeout(() => {
+      const d = document.documentElement;
+      const r = (sel) => { const e = document.querySelector(sel); if (!e) return 'none'; const b = e.getBoundingClientRect(); return [Math.round(b.left), Math.round(b.right), Math.round(b.width)].join(','); };
+      document.title = 'DBG w' + d.clientWidth + ' sw' + d.scrollWidth + ' side[' + r('#side') + '] main[' + r('.main') + '] top[' + r('.topbar') + '] search[' + r('.search') + '] right[' + r('.top-right') + ']';
+    }, 2200);
+  }
 
   (async () => {
     if (!S.session) return showAuth();

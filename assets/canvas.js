@@ -108,31 +108,50 @@ const CANVAS = {
   },
 
   layout(cards) {
-    const W = this.wrap.clientWidth || 900;
-    const perCol = 3;
-    const colW = 268, rowH = 150;
-    cards.forEach((c, i) => {
-      const key = c.dataset.note || c.dataset.kind + i;
-      const saved = this.positions[key] || (c.dataset.note && (() => { const n = S.notes.find(x => x.id === c.dataset.note); return n && n.x != null && n.y != null ? { x: Number(n.x), y: Number(n.y) } : null; })());
-      if (saved) { c.style.left = saved.x + 'px'; c.style.top = saved.y + 'px'; return; }
-      const col = Math.floor(i / perCol), row = i % perCol;
-      const x = 88 + col * colW + (row % 2 ? 26 : 0);
-      const y = 34 + row * rowH + (col % 2 ? 18 : 0);
+    const taken = [];
+    const overlaps = (x, y, w, h) => taken.some(t => !(x + w + 14 < t.x || x > t.x + t.w + 14 || y + h + 14 < t.y || y > t.y + t.h + 14));
+    const place = (c, x, y) => {
       c.style.left = x + 'px'; c.style.top = y + 'px';
+      taken.push({ x, y, w: 236, h: c.dataset.kind === 'img' ? 196 : 126 });
+    };
+    const savedOf = (c) => {
+      const key = c.dataset.note || c.dataset.kind;
+      if (this.positions[key]) return this.positions[key];
+      if (c.dataset.note) {
+        const n = S.notes.find(x => x.id === c.dataset.note);
+        if (n && n.x != null && n.y != null) return { x: Number(n.x), y: Number(n.y) };
+      }
+      return null;
+    };
+    // cards with a remembered position first, so auto-placed ones flow around them
+    const fixed = cards.filter(c => savedOf(c));
+    const flow = cards.filter(c => !savedOf(c));
+    fixed.forEach(c => { const p = savedOf(c); place(c, p.x, p.y); });
+    let i = 0;
+    flow.forEach(c => {
+      let x = 96, y = 32, ok = false;
+      for (let row = 0; row < 12 && !ok; row++) {
+        for (let col = 0; col < 5 && !ok; col++) {
+          const cx = 96 + col * 272, cy = 32 + row * 170;
+          if (!overlaps(cx, cy, 236, 130)) { x = cx; y = cy; ok = true; }
+        }
+      }
+      place(c, x, y);
+      i++;
     });
     cards.forEach(c => this.bindDrag(c));
   },
 
   drawWires(cards) {
-    const w = 2000, h = 1400;
+    const w = Math.max(this.wrap.clientWidth, 900), h = Math.max(this.wrap.clientHeight, 600);
     this.wires.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
     this.wires.setAttribute('width', w); this.wires.setAttribute('height', h);
+    this.wires.style.width = w + 'px'; this.wires.style.height = h + 'px';
     let d = '';
     for (let i = 0; i < cards.length - 1; i++) {
-      const a = cards[i].getBoundingClientRect(), b = cards[i + 1].getBoundingClientRect();
-      const wr = this.wrap.getBoundingClientRect();
-      const ax = a.right - wr.left - this.pan.x, ay = a.top - wr.top + a.height / 2 - this.pan.y;
-      const bx = b.left - wr.left - this.pan.x, by = b.top - wr.top + b.height / 2 - this.pan.y;
+      const A = cards[i], B = cards[i + 1];
+      const ax = parseFloat(A.style.left) + 236, ay = parseFloat(A.style.top) + 60;
+      const bx = parseFloat(B.style.left), by = parseFloat(B.style.top) + 60;
       const mid = (ax + bx) / 2;
       d += 'M' + ax + ' ' + ay + ' C' + mid + ' ' + ay + ',' + mid + ' ' + by + ',' + bx + ' ' + by + ' ';
     }
