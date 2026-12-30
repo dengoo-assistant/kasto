@@ -131,7 +131,19 @@ const CANVAS = {
     const flow = narrow ? cards.slice() : cards.filter(c => !savedOf(c));
     const maxX = Math.max(80, (this.wrap.clientWidth || 900) - 260);
     const maxY = Math.max(80, (this.wrap.clientHeight || 600) - 150);
-    fixed.forEach(c => { const p = savedOf(c); place(c, Math.min(Math.max(16, p.x), maxX), Math.min(Math.max(16, p.y), maxY)); });
+    const findSlot = (x, y, w, h) => {
+      let cx = x, cy = y, guard = 0;
+      while (overlaps(cx, cy, w, h) && guard++ < 300) {
+        cy += 26;
+        if (cy > maxY + 500) { cy = 16; cx += 26; }
+      }
+      return { x: cx, y: cy };
+    };
+    fixed.forEach(c => {
+      const p = savedOf(c);
+      const slot = findSlot(Math.min(Math.max(16, p.x), maxX), Math.min(Math.max(16, p.y), maxY), 236, 130);
+      place(c, slot.x, slot.y);
+    });
     let i = 0;
     flow.forEach(c => {
       const avail = Math.max(300, this.wrap.clientWidth || 900);
