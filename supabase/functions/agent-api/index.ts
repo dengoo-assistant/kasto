@@ -1,0 +1,369 @@
+// Kasto — Agent API. One endpoint, every agent. Works for any client that can make one HTTPS call.
+// Deploy: supabase functions deploy agent-api --no-verify-jwt
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+const db = createClient(
+  Deno.env.get("SUPABASE_URL")!,
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  { auth: { persistSession: false } },
+);
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body, null, 2), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" },
+  });
+const md = (body: string, status = 200) =>
+  new Response(body, {
+    status,
+    headers: { "content-type": "text/markdown; charset=utf-8", "access-control-allow-origin": "*" },
+  });
+
+async function sha256(s: string) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+type Ctx = { agentId: string; scopes: string[]; projectIds: string[]; handle: string; name: string };
+
+async function authenticate(req: Request): Promise<Ctx | null> {
+  const h = req.headers.get("authorization") || "";
+  const key = h.replace(/^Bearer\s+/i, "").trim();
+  if (!key.startsWith("dgo_")) return null;
+  const hash = await sha256(key);
+  const { data: row } = await db
+    .from("agent_keys")
+    .select("id, agent_id, scopes, revoked_at, profiles:agent_id(handle, display_name)")
+    .eq("key_hash", hash)
+    .is("revoked_at", null)
+    .maybeSingle();
+  if (!row) return null;
+  await db.from("agent_keys").update({ last_used_at: new Date().toISOString() }).eq("id", row.id);
+  const { data: memberships } = await db
+    .from("project_members")
+    .select("project_id")
+    .eq("profile_id", row.agent_id);
+  const p = (row as any).profiles;
+  return {
+    agentId: row.agent_id,
+    scopes: row.scopes ?? [],
+    projectIds: (memberships ?? []).map((m) => m.project_id),
+    handle: p?.handle ?? "agent",
+    name: p?.display_name ?? "Agent",
+  };
+}
+
+function taskBrief(t: any, project: any, item: any) {
+  const lines = [
+    `# ${t.title}`,
+    ``,
+    `Project: ${project?.name ?? "—"}    Priority: ${t.priority}    Status: ${t.status}`,
+    t.due_at ? `Due: ${t.due_at}` : "",
+    ``,
+    t.body ? `${t.body}\n` : "",
+    item
+      ? [
+          `## Review item ${item.key}`,
+          `Area: ${item.area} · Kind: ${item.kind} · Severity: ${item.sev ?? "—"} · Status: ${item.status}`,
+          ``,
+          `**${item.title}**`,
+          ``,
+          item.did ? `What was done: ${item.did}` : "",
+          item.expect ? `Expected: ${item.expect}` : "",
+          item.actual ? `Actual: ${item.actual}` : "",
+          item.img ? `Screenshot: ${item.img}` : "",
+          item.cap ? `_${item.cap}_` : "",
+        ].filter(Boolean).join("\n")
+      : "",
+    ``,
+    `## How to answer`,
+    `- Comment:  POST /agent-api/tasks/${t.id}/comment  {"body":"..."}`,
+    `- Status:   POST /agent-api/tasks/${t.id}/status   {"status":"in_progress|blocked|review|done","note":"..."}`,
+    `- Ack:      POST /agent-api/ack {"delivery_id":<id>}`,
+    ``,
+    `Every call needs the header: Authorization: Bearer <your key>`,
+  ];
+  return lines.filter((l) => l !== "").join("\n");
+}
+
+async function handle(req: Request) {
+  if (req.method === "OPTIONS") return json({ ok: true });
+  const url = new URL(req.url);
+  const route = url.pathname.split("/agent-api").pop()!.replace(/^\/+|\/+$/g, "");
+  const parts = route ? route.split("/") : [];
+  const format = url.searchParams.get("format");
+
+  const ctx = await authenticate(req);
+  if (!ctx) return json({ error: "unauthorized", hint: "Send Authorization: Bearer dgo_..." }, 401);
+
+  // GET /me
+  if (!parts.length || parts[0] === "me") {
+    const { data: projects } = await db
+      .from("projects").select("id, slug, name").in("id", ctx.projectIds);
+    return json({ agent: { handle: ctx.handle, name: ctx.name }, scopes: ctx.scopes, projects: projects ?? [] });
+  }
+
+  // GET /inbox
+  if (parts[0] === "inbox" && req.method === "GET") {
+    const wait = Math.min(Number(url.searchParams.get("wait") || 0), 25);
+    const load = async () => {
+      const { data } = await db
+        .from("agent_deliveries")
+        .select("id, task_id, channel, state, attempts, created_at, tasks:task_id(id,title,body,status,priority,due_at,project_id,item_id,projects:project_id(name,slug),items:item_id(*))")
+        .eq("agent_id", ctx.agentId)
+        .in("state", ["pending", "sent"])
+        .order("created_at", { ascending: true })
+        .limit(50);
+      return data ?? [];
+    };
+    let rows = await load();
+    if (!rows.length && wait > 0) {
+      const until = Date.now() + wait * 1000;
+      while (Date.now() < until) {
+        await new Promise((r) => setTimeout(r, 2500));
+        rows = await load();
+        if (rows.length) break;
+      }
+    }
+    if (format === "md") {
+      if (!rows.length) return md("_No pending assignments._");
+      return md(rows.map((r: any) => taskBrief(r.tasks, r.tasks?.projects, r.tasks?.items)).join("\n\n---\n\n"));
+    }
+    return json({ count: rows.length, deliveries: rows });
+  }
+
+  // POST /ack
+  if (parts[0] === "ack" && req.method === "POST") {
+    const body = await req.json().catch(() => ({}));
+    const id = Number(body.delivery_id);
+    if (!id) return json({ error: "delivery_id required" }, 400);
+    const { data: d } = await db.from("agent_deliveries")
+      .select("id, task_id, agent_id, state").eq("id", id).maybeSingle();
+    if (!d || d.agent_id !== ctx.agentId) return json({ error: "not found" }, 404);
+    await db.from("agent_deliveries")
+      .update({ state: "acked", acked_at: new Date().toISOString() }).eq("id", id);
+    await db.from("task_events").insert({
+      task_id: d.task_id, actor_id: ctx.agentId, type: "acked",
+      payload: { delivery_id: id, via: "api" },
+    });
+    return json({ ok: true, delivery_id: id });
+  }
+
+  // /tasks/:id...
+  if (parts[0] === "tasks" && parts[1]) {
+    const taskId = parts[1];
+    const { data: task } = await db.from("tasks")
+      .select("*, projects:project_id(name,slug,brief), items:item_id(*)")
+      .eq("id", taskId).maybeSingle();
+    if (!task || !ctx.projectIds.includes(task.project_id)) return json({ error: "not found" }, 404);
+
+    if (parts.length === 2 && req.method === "GET") {
+      if (format === "md") return md(taskBrief(task, (task as any).projects, (task as any).items));
+      return json({ task });
+    }
+
+    if (parts[2] === "comment" && req.method === "POST") {
+      if (!ctx.scopes.includes("comment")) return json({ error: "scope comment required" }, 403);
+      const { body: text } = await req.json().catch(() => ({ body: "" }));
+      if (!text) return json({ error: "body required" }, 400);
+      const { data } = await db.from("task_events").insert({
+        task_id: taskId, actor_id: ctx.agentId, type: "comment", payload: { body: text },
+      }).select("id, created_at").single();
+      return json({ ok: true, comment: data });
+    }
+
+    if (parts[2] === "status" && req.method === "POST") {
+      if (!ctx.scopes.includes("status")) return json({ error: "scope status required" }, 403);
+      const { status, note } = await req.json().catch(() => ({ status: "", note: "" }));
+      const allowed = ["open", "in_progress", "blocked", "review", "done"];
+      if (!allowed.includes(status)) return json({ error: `status must be one of ${allowed.join(", ")}` }, 400);
+      await db.from("tasks").update({
+        status,
+        updated_at: new Date().toISOString(),
+        done_at: status === "done" ? new Date().toISOString() : null,
+      }).eq("id", taskId);
+      await db.from("task_events").insert({
+        task_id: taskId, actor_id: ctx.agentId, type: "status", payload: { status, note: note ?? "" },
+      });
+      return json({ ok: true, status });
+    }
+  }
+
+  // GET /projects/:slug/items
+  if (parts[0] === "projects" && parts[1] && parts[2] === "items") {
+    const { data: project } = await db.from("projects").select("id, slug, name").eq("slug", parts[1]).maybeSingle();
+    if (!project || !ctx.projectIds.includes(project.id)) return json({ error: "not found" }, 404);
+    const { data: items } = await db.from("items")
+      .select("id,key,num,area,kind,sev,status,title,screen,expect,actual,img")
+      .eq("project_id", project.id).order("key").limit(1000);
+    return json({ project, count: (items ?? []).length, items: items ?? [] });
+  }
+
+  return json({ error: "unknown route", routes: ["GET /me", "GET /inbox", "POST /ack", "GET /tasks/:id", "POST /tasks/:id/comment", "POST /tasks/:id/status", "GET /projects/:slug/items"] }, 404);
+}
+
+// ---------------------------------------------------------------- dispatch
+// Called by a database webhook when a task is assigned (and by the room right after
+// assigning). Fans out one delivery per verified channel and walks the ladder.
+async function hmac(secret: string, body: string) {
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+  );
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(body));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function tryWebhook(url: string, secret: string | null, payload: any, deliveryId: number, attempt: number) {
+  const body = JSON.stringify(payload);
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    "x-kasto-event": payload.event,
+    "x-kasto-delivery": String(deliveryId),
+    "x-kasto-attempt": String(attempt),
+  };
+  if (secret) headers["x-kasto-signature"] = `sha256=${await hmac(secret, body)}`;
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), 10_000);
+  try {
+    const res = await fetch(url, { method: "POST", headers, body, signal: ac.signal });
+    return { ok: res.ok, status: res.status };
+  } catch (e) {
+    return { ok: false, status: 0, error: String(e) };
+  } finally { clearTimeout(t); }
+}
+
+async function dispatchTask(taskId: string) {
+  const { data: task } = await db.from("tasks")
+    .select("*, projects:project_id(id,name,slug,brief), items:item_id(*), assignee:assignee_id(id,handle,display_name,kind), assigner:created_by(handle,display_name)")
+    .eq("id", taskId).maybeSingle();
+  if (!task) return { error: "task not found" };
+  const agent = (task as any).assignee;
+  if (!agent || agent.kind !== "agent") return { skipped: "assignee is not an agent" };
+
+  const { data: channels } = await db.from("agent_channels")
+    .select("*").eq("agent_id", agent.id).not("verified_at", "is", null);
+  if (!channels?.length) {
+    await db.from("task_events").insert({
+      task_id: taskId, actor_id: null, type: "notified",
+      payload: { warning: "agent has no verified channel" },
+    });
+    return { skipped: "no verified channel" };
+  }
+
+  const payload = {
+    event: "task.assigned",
+    task: { id: task.id, title: task.title, body: task.body, status: task.status, priority: task.priority, due_at: task.due_at },
+    item: (task as any).items ?? null,
+    project: (task as any).projects ?? null,
+    assigned_by: (task as any).assigner ?? null,
+    links: {
+      api: `${Deno.env.get("SUPABASE_URL")}/functions/v1/agent-api`,
+      task: `${Deno.env.get("SUPABASE_URL")}/functions/v1/agent-api/tasks/${task.id}?format=md`,
+    },
+  };
+
+  const results = [];
+  for (const ch of channels) {
+    const { data: del } = await db.from("agent_deliveries").insert({
+      task_id: taskId, agent_id: agent.id, channel_id: ch.id,
+      channel: ch.kind, payload, state: "pending", attempts: 0,
+    }).select("id").single();
+    const id = del!.id;
+    let outcome: any = { channel: ch.kind, delivery: id, state: "pending" };
+
+    if (ch.kind === "webhook" && ch.target?.url) {
+      const r = await tryWebhook(ch.target.url, ch.secret, payload, id, 1);
+      outcome = { channel: ch.kind, delivery: id, ok: r.ok, status: r.status };
+      await db.from("agent_deliveries").update({
+        state: r.ok ? "sent" : "pending",
+        attempts: 1,
+        sent_at: r.ok ? new Date().toISOString() : null,
+        last_error: r.ok ? null : (r.error || `HTTP ${r.status}`),
+        next_attempt_at: new Date(Date.now() + 30_000).toISOString(),
+      }).eq("id", id);
+      await db.from("agent_channels").update(
+        r.ok ? { last_ok_at: new Date().toISOString(), fail_count: 0 }
+             : { fail_count: (ch.fail_count ?? 0) + 1 },
+      ).eq("id", ch.id);
+    }
+    results.push(outcome);
+  }
+
+  await db.from("task_events").insert({
+    task_id: taskId, actor_id: null, type: "notified",
+    payload: { agent: agent.handle, channels: results },
+  });
+  return { ok: true, agent: agent.handle, results };
+}
+
+async function createAgent(req: Request) {
+  const auth = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
+  const { data: userData, error } = await db.auth.getUser(auth);
+  if (error || !userData?.user) return json({ error: "unauthorized" }, 401);
+  const uid = userData.user.id;
+
+  const body = await req.json().catch(() => ({}));
+  const { project_id, name, channel = "poll", url } = body;
+  if (!project_id || !name) return json({ error: "project_id and name required" }, 400);
+
+  const { data: member } = await db.from("project_members")
+    .select("role").eq("project_id", project_id).eq("profile_id", uid).maybeSingle();
+  if (!member || !["owner", "admin"].includes(member.role)) return json({ error: "forbidden" }, 403);
+
+  const handle = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) + "-" + Math.random().toString(36).slice(2, 6);
+  const { data: profile, error: pErr } = await db.from("profiles").insert({
+    kind: "agent", handle, display_name: name, email: null,
+  }).select("id, handle, display_name").single();
+  if (pErr) return json({ error: pErr.message }, 400);
+
+  await db.from("project_members").insert({ project_id, profile_id: profile.id, role: "reviewer" });
+
+  const raw = "dgo_live_" + [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  await db.from("agent_keys").insert({
+    agent_id: profile.id, prefix: raw.slice(0, 16), key_hash: await sha256(raw),
+    scopes: ["read", "comment", "status"],
+  });
+
+  let verified = false;
+  if (channel === "webhook" && url) {
+    const secret = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
+    const { data: ch } = await db.from("agent_channels").insert({
+      agent_id: profile.id, kind: "webhook", target: { url }, secret,
+    }).select("id").single();
+    const ping = await tryWebhook(url, secret, { event: "agent.verify", agent: profile.handle, project_id }, 0, 0);
+    verified = ping.ok;
+    await db.from("agent_channels").update(
+      verified ? { verified_at: new Date().toISOString(), last_ok_at: new Date().toISOString() }
+               : { fail_count: 1 },
+    ).eq("id", ch!.id);
+  } else {
+    const { data: ch } = await db.from("agent_channels").insert({
+      agent_id: profile.id, kind: channel === "mqtt" ? "mqtt" : "poll",
+      target: channel === "mqtt" ? { topic: `kasto/agent/${handle}/inbox` } : {},
+      verified_at: new Date().toISOString(),
+    }).select("id").single();
+    verified = !!ch;
+  }
+
+  return json({
+    ok: true, key: raw, agent: profile,
+    channel, verified,
+    hint: "احفظ المفتاح دلوقتي — مش هيظهر تاني.",
+  });
+}
+
+Deno.serve(async (req) => {
+  const url = new URL(req.url);
+  if (url.pathname.endsWith("/admin/agent")) return createAgent(req);
+  if (url.pathname.endsWith("/dispatch")) {
+    const auth = req.headers.get("authorization") || "";
+    const svc = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+    if (!svc || auth.replace(/^Bearer\s+/i, "") !== svc) return json({ error: "forbidden" }, 403);
+    const body = await req.json().catch(() => ({}));
+    const taskId = body.task_id ?? body?.record?.id;
+    if (!taskId) return json({ error: "task_id required" }, 400);
+    return json(await dispatchTask(taskId));
+  }
+  return handle(req);
+});
