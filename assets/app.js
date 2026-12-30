@@ -208,7 +208,12 @@ function renderProject(v) {
         .map(([k, l]) => '<button data-tab="' + k + '" class="' + (S.tab === k ? 'on' : '') + '">' + l + '</button>').join('') +
     '</div>';
   v.append(head);
-  head.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); });
+  head.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+    S.tab = b.dataset.tab;
+    const base = '#/p/' + S.project.slug;
+    history.replaceState(null, '', S.tab === 'canvas' ? base : base + '/' + S.tab);
+    render();
+  });
 
   if (S.tab === 'canvas') return renderCanvasTab(v);
   if (S.tab === 'tasks') return renderTasksTab(v);
@@ -584,18 +589,21 @@ function modalProject() {
 async function route() {
   const h = location.hash || '#/';
   if (!S.session) return showAuth();
-  if (h.startsWith('#/p/')) {
-    const slug = h.slice(4);
+  const parts = h.replace(/^#\/?/, '').split('/').filter(Boolean);
+  if (parts[0] === 'p' && parts[1]) {
+    const slug = parts[1];
+    const tab = ['canvas', 'tasks', 'activity', 'members'].includes(parts[2]) ? parts[2] : 'canvas';
     await loadProjects();
     const p = S.projects.find(x => x.slug === slug);
     if (!p) { S.view = 'projects'; showApp(); render(); return; }
     await loadProject(p.id);
-    S.view = 'home'; showApp(); render();
-  } else {
-    await loadProjects();
-    if (!S.project && S.projects.length) await loadProject(S.projects[0].id);
-    S.view = 'home'; showApp(); render();
+    S.view = 'home'; S.tab = tab; showApp(); render();
+    return;
   }
+  await loadProjects();
+  if (S.projects.length && !S.project) await loadProject(S.projects[0].id);
+  S.view = ['projects', 'mytasks', 'team', 'agents', 'settings'].includes(parts[0]) ? parts[0] : 'home';
+  showApp(); render();
 }
 
 /* ---------- boot ---------- */
@@ -629,8 +637,12 @@ async function route() {
   $$('#nav button').forEach(b => b.onclick = () => {
     S.view = b.dataset.view;
     if (window.innerWidth <= 900) toggleSide(false);
-    if (S.view === 'home' && !S.project && S.projects.length) { location.hash = '#/p/' + S.projects[0].slug; return; }
-    if (S.view === 'projects') { location.hash = '#/'; S.view = 'projects'; }
+    if (S.view === 'home') {
+      const slug = (S.project && S.project.slug) || (S.projects[0] && S.projects[0].slug);
+      if (slug) { location.hash = '#/p/' + slug; return; }
+      S.view = 'projects';
+    }
+    history.replaceState(null, '', '#/' + S.view);
     render();
   });
 
