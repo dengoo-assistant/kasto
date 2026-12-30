@@ -129,9 +129,11 @@ const CANVAS = {
     fixed.forEach(c => { const p = savedOf(c); place(c, p.x, p.y); });
     let i = 0;
     flow.forEach(c => {
+      const avail = Math.max(300, this.wrap.clientWidth || 900);
+      const maxCols = Math.max(1, Math.floor((avail - 96 - 24) / 272));
       let x = 96, y = 32, ok = false;
-      for (let row = 0; row < 12 && !ok; row++) {
-        for (let col = 0; col < 5 && !ok; col++) {
+      for (let row = 0; row < 14 && !ok; row++) {
+        for (let col = 0; col < maxCols && !ok; col++) {
           const cx = 96 + col * 272, cy = 32 + row * 170;
           if (!overlaps(cx, cy, 236, 130)) { x = cx; y = cy; ok = true; }
         }

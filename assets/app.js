@@ -199,7 +199,7 @@ function renderProject(v) {
   const head = el('div', 'proj-head');
   head.innerHTML =
     '<div class="proj-title">' +
-      '<span class="proj-icon">' + esc((p.name || '?')[0]) + '</span>' +
+      '<span class="proj-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3.5" y="4.5" width="17" height="15" rx="4"/><path d="M8 14.5l3-3 2.5 2.5 2-2 3 3"/><circle cx="9" cy="9" r="1.3" fill="currentColor" stroke="none"/></svg></span>' +
       '<div style="flex:1;min-width:0"><h1>' + esc(p.name) + '</h1><div class="sub">' + esc(p.brief || 'مساحة شغل') + '</div></div>' +
       '<span class="state-pill"><span class="dot"></span>' + (S.tab === 'canvas' ? 'شغال' : 'شغال') + '</span>' +
     '</div>' +
