@@ -1,0 +1,323 @@
+/* Kasto canvas — cards, drag, pan, toolbar, live cursors. */
+const CANVAS = {
+  wrap: null, layer: null, wires: null,
+  pan: { x: 0, y: 0 },
+  tool: 'cursor',
+  drag: null, panning: null,
+  positions: {},
+  ch: null, client: null,
+  peers: new Map(),
+  _fab: null,
+
+  mount(wrap) {
+    this.wrap = wrap;
+    this.positions = this.readPositions();
+    wrap.innerHTML = '';
+    this.wires = el('svg', 'wires');
+    this.layer = el('div', 'canvas');
+    wrap.append(this.wires, this.layer);
+    wrap.append(this.toolbar());
+
+    const cards = this.buildCards();
+    cards.forEach(c => this.layer.append(c));
+    this.layout(cards);
+    this.drawWires(cards);
+    this.bindPan();
+    this.bindTool();
+    this.subscribe();
+    requestAnimationFrame(() => this.applyPan());
+  },
+
+  /* ---------- data → cards ---------- */
+  buildCards() {
+    const out = [];
+    const p = S.project;
+    const notes = S.notes.slice(0, 12);
+    const colors = ['pink', 'lav', 'cream', 'white', 'mint'];
+
+    // summary card for the review items
+    if (S.items.length) {
+      const done = S.items.filter(i => i.status === 'اتحلت').length;
+      const card = el('div', 'card-abs white');
+      card.dataset.kind = 'items';
+      card.innerHTML = '<div class="cn-head">' + icon('layers') + 'البنود</div>' +
+        '<div class="cn-body" style="font-size:22px;font-weight:700;letter-spacing:-.02em">' + S.items.length + '</div>' +
+        '<div class="cn-foot"><span class="badge ok">' + done + ' اتحل</span><span>' + (S.items.length - done) + ' مفتوح</span></div>';
+      card.onclick = (e) => { if (!this.moved) openItems(); };
+      out.push(card);
+    }
+
+    // AI card
+    const agent = S.agents[0];
+    const agentTask = S.tasks.find(t => t.assignee && agent && t.assignee.id === agent.id && t.status !== 'done');
+    if (agent || true) {
+      const card = el('div', 'card-abs cn-ai');
+      card.dataset.kind = 'ai';
+      card.innerHTML = '<div class="cn-head"><span class="avatar sm agent">' + esc(initials(agent ? agent.display_name : 'AI')) + '</span>' +
+        '<span>' + esc(agent ? agent.display_name : 'Kasto AI') + '</span><span class="ai-tag">AI</span></div>' +
+        '<div class="cn-body">' + esc(agentTask ? agentTask.title : (agent ? 'جاهز — مستني تاسك يتكلّف له' : 'ضيف وكيل من «وكلاء الذكاء الاصطناعي» وهو يشتغل على تاسكاته لوحده.')) + '</div>' +
+        '<div class="cn-foot">' + (agent ? '<span class="dot ok"></span>متصل' : '<span class="dot"></span>لسه مش مربوط') + '</div>';
+      card.onclick = (e) => { if (!this.moved) { S.view = 'agents'; render(); } };
+      out.push(card);
+    }
+
+    // tasks → task cards with checklist from task_events? keep simple: status checklist
+    S.tasks.slice(0, 3).forEach(t => {
+      const card = el('div', 'card-abs taskcard');
+      card.dataset.kind = 'task';
+      const steps = ['اتكلّف', 'شغال', 'مراجعة', 'خلص'];
+      const idx = { open: 0, in_progress: 1, blocked: 1, review: 2, done: 3 }[t.status] ?? 0;
+      card.innerHTML = '<div class="cn-head">' + icon('check') + '<span class="t-title">' + esc(t.title) + '</span></div>' +
+        '<div class="t-sub">' + (t.assignee ? esc(t.assignee.display_name) : 'مش متكلّف') + ' · ' + statusLabel(t.status) + '</div>' +
+        steps.map((s, i) => '<div class="check ' + (i <= idx ? 'done' : '') + '"><i>✓</i><span>' + s + '</span></div>').join('');
+      card.onclick = (e) => { if (!this.moved) { S.tab = 'tasks'; render(); } };
+      out.push(card);
+    });
+
+    // notes → sticky notes
+    notes.forEach((n, i) => {
+      const card = el('div', 'card-abs ' + colors[i % colors.length]);
+      card.dataset.kind = 'note';
+      card.dataset.note = n.id;
+      const a = n.author || {};
+      card.innerHTML = '<div class="cn-head"><span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' + esc(a.display_name || '؟') + '</div>' +
+        '<div class="cn-body">' + esc(n.body) + '</div>' +
+        '<div class="cn-foot">' + (n.item_id ? '<span class="badge">على بند</span>' : '') + '<span>' + when(n.created_at) + '</span>' + ((n.replies || []).length ? '<span class="cn-react">💬 ' + n.replies.length + '</span>' : '') + '</div>';
+      card.onclick = (e) => { if (!this.moved) { if (n.item_id) openItems(n.item_id); else toast(n.body.slice(0, 120)); } };
+      out.push(card);
+    });
+
+    // image card from the newest item that has one
+    const withImg = S.items.filter(i => i.img).slice(-1)[0];
+    if (withImg) {
+      const card = el('div', 'card-abs imgcard');
+      card.dataset.kind = 'img';
+      card.innerHTML = '<img src="' + esc(withImg.img) + '" alt="" loading="lazy">' +
+        '<div class="im-foot"><span class="im-ic">PNG</span><div><div class="im-name">' + esc(withImg.key + '.png') + '</div><div class="im-size">لقطة من ' + esc(withImg.area === 'site' ? 'الموقع' : 'الداشبورد') + '</div></div></div>';
+      card.onclick = (e) => { if (!this.moved) openItems(withImg.id); };
+      out.push(card);
+    }
+    return out;
+  },
+
+  readPositions() {
+    try { return JSON.parse(localStorage.getItem('kasto.pos.' + (S.project && S.project.id)) || '{}'); } catch { return {}; }
+  },
+  savePositions() {
+    try { localStorage.setItem('kasto.pos.' + (S.project && S.project.id), JSON.stringify(this.positions)); } catch { }
+  },
+
+  layout(cards) {
+    const W = this.wrap.clientWidth || 900;
+    const perCol = 3;
+    const colW = 268, rowH = 150;
+    cards.forEach((c, i) => {
+      const key = c.dataset.note || c.dataset.kind + i;
+      const saved = this.positions[key] || (c.dataset.note && (() => { const n = S.notes.find(x => x.id === c.dataset.note); return n && n.x != null && n.y != null ? { x: Number(n.x), y: Number(n.y) } : null; })());
+      if (saved) { c.style.left = saved.x + 'px'; c.style.top = saved.y + 'px'; return; }
+      const col = Math.floor(i / perCol), row = i % perCol;
+      const x = 88 + col * colW + (row % 2 ? 26 : 0);
+      const y = 34 + row * rowH + (col % 2 ? 18 : 0);
+      c.style.left = x + 'px'; c.style.top = y + 'px';
+    });
+    cards.forEach(c => this.bindDrag(c));
+  },
+
+  drawWires(cards) {
+    const w = 2000, h = 1400;
+    this.wires.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    this.wires.setAttribute('width', w); this.wires.setAttribute('height', h);
+    let d = '';
+    for (let i = 0; i < cards.length - 1; i++) {
+      const a = cards[i].getBoundingClientRect(), b = cards[i + 1].getBoundingClientRect();
+      const wr = this.wrap.getBoundingClientRect();
+      const ax = a.right - wr.left - this.pan.x, ay = a.top - wr.top + a.height / 2 - this.pan.y;
+      const bx = b.left - wr.left - this.pan.x, by = b.top - wr.top + b.height / 2 - this.pan.y;
+      const mid = (ax + bx) / 2;
+      d += 'M' + ax + ' ' + ay + ' C' + mid + ' ' + ay + ',' + mid + ' ' + by + ',' + bx + ' ' + by + ' ';
+    }
+    this.wires.innerHTML = d ? '<path d="' + d + '"/>' : '';
+  },
+
+  /* ---------- interactions ---------- */
+  bindDrag(card) {
+    card.addEventListener('pointerdown', (e) => {
+      if (this.tool !== 'cursor') return;
+      e.stopPropagation();
+      card.setPointerCapture(e.pointerId);
+      card.classList.add('drag');
+      this.moved = false;
+      const sx = e.clientX, sy = e.clientY;
+      const ox = parseFloat(card.style.left) || 0, oy = parseFloat(card.style.top) || 0;
+      const move = (ev) => {
+        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        if (Math.abs(dx) > 3 || Math.abs(dy) > 3) this.moved = true;
+        card.style.left = ox + dx + 'px';
+        card.style.top = oy + dy + 'px';
+      };
+      const up = () => {
+        card.classList.remove('drag');
+        card.removeEventListener('pointermove', move);
+        card.removeEventListener('pointerup', up);
+        const x = parseFloat(card.style.left) || 0, y = parseFloat(card.style.top) || 0;
+        const key = card.dataset.note || card.dataset.kind;
+        this.positions[key] = { x, y };
+        this.savePositions();
+        if (card.dataset.note && S.me) {
+          api('/rest/v1/notes?id=eq.' + card.dataset.note, { method: 'PATCH', body: JSON.stringify({ x, y }) }).catch(() => { });
+        }
+        this.drawWires([...this.layer.children]);
+        setTimeout(() => { this.moved = false; }, 60);
+      };
+      card.addEventListener('pointermove', move);
+      card.addEventListener('pointerup', up);
+    });
+  },
+
+  bindPan() {
+    const wrap = this.wrap;
+    wrap.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('.card-abs') || e.target.closest('.toolbar')) return;
+      if (this.tool !== 'cursor') return;
+      wrap.classList.add('panning');
+      wrap.setPointerCapture(e.pointerId);
+      const sx = e.clientX - this.pan.x, sy = e.clientY - this.pan.y;
+      const move = (ev) => { this.pan.x = ev.clientX - sx; this.pan.y = ev.clientY - sy; this.applyPan(); };
+      const up = () => { wrap.classList.remove('panning'); wrap.removeEventListener('pointermove', move); wrap.removeEventListener('pointerup', up); };
+      wrap.addEventListener('pointermove', move);
+      wrap.addEventListener('pointerup', up);
+    });
+    wrap.addEventListener('pointermove', (e) => {
+      const r = wrap.getBoundingClientRect();
+      this.sendCursor(e.clientX - r.left, e.clientY - r.top);
+    });
+  },
+
+  applyPan() {
+    if (this.layer) this.layer.style.transform = 'translate(' + this.pan.x + 'px,' + this.pan.y + 'px)';
+    if (this.wires) this.wires.style.transform = 'translate(' + this.pan.x + 'px,' + this.pan.y + 'px)';
+  },
+
+  /* ---------- toolbar ---------- */
+  toolbar() {
+    const t = el('div', 'toolbar');
+    const tools = [
+      ['cursor', 'المؤشر', '<path d="M5 3l14 8-6 1.5L10 19z"/>'],
+      ['text', 'نص', '<path d="M5 6h14M12 6v13"/>'],
+      ['square', 'مربع', '<rect x="4.5" y="4.5" width="15" height="15" rx="3"/>'],
+      ['comment', 'تعليق', '<path d="M20 15a3 3 0 0 1-3 3H9l-4 3V6a3 3 0 0 1 3-3h9a3 3 0 0 1 3 3z"/>'],
+      ['link', 'لينك', '<path d="M10 13a4 4 0 0 0 6 .5l2-2a4 4 0 0 0-6-6l-1 1"/><path d="M14 11a4 4 0 0 0-6-.5l-2 2a4 4 0 0 0 6 6l1-1"/>']
+    ];
+    tools.forEach(([k, label, path], i) => {
+      const b = el('button', k === 'cursor' ? 'on' : '');
+      b.dataset.tool = k;
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7">' + path + '</svg>';
+      b.onclick = () => { this.setTool(k); };
+      t.append(b);
+      if (i === 0) t.append(el('div', 'sep'));
+    });
+    const add = el('button');
+    add.title = 'نوت جديد';
+    add.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>';
+    add.onclick = () => { this.setTool('text'); };
+    t.append(add);
+    return t;
+  },
+
+  setTool(k) {
+    this.tool = k;
+    $$('.toolbar button').forEach(b => b.classList.toggle('on', b.dataset.tool === k));
+    if (k === 'link') {
+      const url = location.origin + location.pathname + location.hash;
+      navigator.clipboard.writeText(url).then(() => toast('اتنسخ لينك المشروع')).catch(() => toast(url));
+      this.setTool('cursor');
+    }
+    if (k === 'square') { toast('الأطر جاية في التحديث اللي بعده'); this.setTool('cursor'); }
+    if (k === 'text' || k === 'comment') this.wrap.style.cursor = 'crosshair';
+    else this.wrap.style.cursor = '';
+  },
+
+  bindTool() {
+    this.wrap.addEventListener('click', (e) => {
+      if (this.tool !== 'text' && this.tool !== 'comment') return;
+      if (e.target.closest('.card-abs') || e.target.closest('.toolbar')) return;
+      const r = this.wrap.getBoundingClientRect();
+      const x = e.clientX - r.left - this.pan.x, y = e.clientY - r.top - this.pan.y;
+      this.composer(x, y);
+    });
+  },
+
+  composer(x, y) {
+    const box = el('div', 'card-abs white');
+    box.style.left = x + 'px'; box.style.top = y + 'px'; box.style.zIndex = 12;
+    box.innerHTML = '<div class="cn-head">نوت جديد</div><textarea rows="3" placeholder="اكتب…" style="font-size:13px"></textarea>' +
+      '<div class="cn-foot" style="justify-content:flex-end;gap:6px"><button class="btn ghost sm" data-cancel>إلغاء</button><button class="btn primary sm" data-save>حفظ</button></div>';
+    this.layer.append(box);
+    const ta = box.querySelector('textarea');
+    ta.focus();
+    box.querySelector('[data-cancel]').onclick = () => box.remove();
+    box.querySelector('[data-save]').onclick = async () => {
+      const body = ta.value.trim(); if (!body) return box.remove();
+      box.remove();
+      try {
+        await api('/rest/v1/notes', { method: 'POST', body: JSON.stringify([{ project_id: S.project.id, body, author_id: S.me.id, page: 'canvas', x, y }]) });
+        await refreshProject();
+        toast('اتحفظ النوت');
+      } catch (err) { toast('مش اتحفظ: ' + err.message); }
+    };
+    this.setTool('cursor');
+  },
+
+  /* ---------- live cursors ---------- */
+  subscribe() {
+    if (this.ch || !window.supabase || !S.project) return;
+    try {
+      this.client = window.supabase.createClient(CFG.url, CFG.anon, {
+        global: { headers: { authorization: 'Bearer ' + (S.session ? S.session.access_token : CFG.anon) } }
+      });
+      const ch = this.client.channel('canvas:' + S.project.id, { config: { presence: { key: S.me ? S.me.id : 'anon' } } });
+      ch.on('presence', { event: 'sync' }, () => {
+        const state = ch.presenceState();
+        this.peers = new Map();
+        Object.entries(state).forEach(([key, list]) => {
+          (list || []).forEach(p => { if (p && p.id !== (S.me && S.me.id)) this.peers.set(key, p); });
+        });
+        this.paintGhosts();
+      });
+      ch.subscribe(async (st) => {
+        if (st === 'SUBSCRIBED') await ch.track({ id: S.me ? S.me.id : 'anon', name: S.me ? S.me.display_name : '؟', kind: S.me ? S.me.kind : 'human', cx: 120, cy: 120 });
+      });
+      this.ch = ch;
+    } catch { }
+  },
+
+  sendCursor(cx, cy) {
+    if (!this.ch) return;
+    const now = Date.now();
+    if (this._last && now - this._last < 140) return;
+    this._last = now;
+    try { this.ch.track({ id: S.me ? S.me.id : 'anon', name: S.me ? S.me.display_name : '؟', kind: S.me ? S.me.kind : 'human', cx, cy }); } catch { }
+  },
+
+  paintGhosts() {
+    if (!this.wrap) return;
+    $$('.ghost', this.wrap).forEach(g => g.remove());
+    this.peers.forEach(p => {
+      if (p.cx == null) return;
+      const g = el('div', 'ghost' + (p.kind === 'agent' ? ' agent' : ''));
+      g.style.transform = 'translate(' + p.cx + 'px,' + p.cy + 'px)';
+      g.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="' + (p.kind === 'agent' ? '#FF8A65' : '#7C5CFC') + '"><path d="M4 2l7 18 2.4-7.2L20 10z"/></svg><span class="lbl">' + esc(p.name || '') + '</span>';
+      this.wrap.append(g);
+    });
+  }
+};
+
+function icon(name) {
+  const p = {
+    layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+    check: '<path d="M4 12.5 9 17.5 20 6.5"/>'
+  }[name] || '';
+  return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7">' + p + '</svg>';
+}
