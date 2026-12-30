@@ -22,6 +22,8 @@ const CANVAS = {
     cards.forEach(c => this.layer.append(c));
     this.layout(cards);
     this.drawWires(cards);
+    requestAnimationFrame(() => { this.layout(cards); this.drawWires(cards); });
+    window.addEventListener('resize', () => { this.layout(cards); this.drawWires(cards); });
     this.bindPan();
     this.bindTool();
     this.subscribe();
@@ -143,7 +145,7 @@ const CANVAS = {
       place(c, x, y);
       i++;
     });
-    cards.forEach(c => this.bindDrag(c));
+    cards.forEach(c => { if (!c.dataset.bound) { this.bindDrag(c); c.dataset.bound = '1'; } });
   },
 
   drawWires(cards) {
