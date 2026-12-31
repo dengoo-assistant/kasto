@@ -95,6 +95,19 @@ function viewSwitch() {
     '<span class="vs-sep"></span>' +
     '<button class="vs-save" data-vsave="1" title="احفظ العرض والفلاتر الحالية">+ حفظ</button>' +
     (saved.length ? saved.map(v => '<span class="vs-chip" data-vapply="' + v.id + '">' + (v.name || 'عرض') + '<button class="vs-x" data-vdel="' + v.id + '" title="امسح">×</button></span>').join('') : '');
+  // the board's clock: everything tracked on this project, live while a timer runs
+  if (typeof TIMER !== 'undefined') {
+    const t = el('span', 'vs-time');
+    t.title = 'إجمالي الوقت المسجل على البورد';
+    t.innerHTML = '<span class="vs-time-ic">⏱</span><b>' + clock(TIMER.projectTotal()) + '</b>';
+    wrap.append(t);
+    clearInterval(window.__vsTick);
+    window.__vsTick = setInterval(() => {
+      const b = t.querySelector('b');
+      if (!b || !t.isConnected) { clearInterval(window.__vsTick); return; }
+      b.textContent = clock(TIMER.projectTotal());
+    }, 5000);
+  }
   wrap.querySelectorAll('[data-vm]').forEach(b => b.onclick = () => setViewMode(b.dataset.vm));
   wrap.querySelectorAll('[data-vapply]').forEach(b => b.onclick = (e) => {
     if (e.target.closest('[data-vdel]')) return;

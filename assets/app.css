@@ -1625,3 +1625,8 @@ html[data-theme="dark"] .tf-bar input,html[data-theme="dark"] .tf-bar select{bac
 /* the switch and the canvas travel together as one cell of the board layout */
 .canvas-holder{display:flex;flex-direction:column;min-height:0;min-width:0;height:100%}
 .canvas-holder > .canvas-wrap{flex:1 1 auto;min-height:0}
+
+.vs-time{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;color:var(--ink-2);
+  background:var(--surface-2,#f3f1f8);border:1px solid var(--line);border-radius:999px;padding:2px 9px;direction:ltr}
+.vs-time-ic{font-size:12px;filter:saturate(.8)}
+html[data-theme="dark"] .vs-time{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.14);color:#D9D4E8}
