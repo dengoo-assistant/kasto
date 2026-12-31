@@ -1311,7 +1311,8 @@ html[data-theme="dark"] #view{background:var(--bg)}
   .cal-cell{min-height:62px}
   .tl-axis{padding-inline-start:110px}
   .tl-lb{width:100px}
-  .view-switch.in-canvas{inset-inline-start:50%;inset-inline-end:auto;transform:translateX(50%);top:10px;bottom:auto}
+  /* on a phone the four views live in the tasks tab, so the floating switch would only cover the canvas */
+  .view-switch.in-canvas{display:none}
 }
 
 /* ---------- approval gate on a task card ---------- */
