@@ -1455,7 +1455,7 @@ function renderFieldsTab(v) {
     '<div id="cfList"></div>' +
     '<form id="cfForm" class="card cf-form">' +
       '<div class="cf-grid"><label>' + T('f_label') + '<input id="cfLabel" placeholder="' + T('f_label_ph') + '" maxlength="40" required></label>' +
-      '<label>' + T('f_type') + '<select id="cfType"><option value="text">نص</option><option value="select">اختيار من قائمة</option><option value="number">رقم</option><option value="date">تاريخ</option></select></label></div>' +
+      '<label>' + T('f_type') + '<select id="cfType"><option value="text">نص</option><option value="select">اختيار من قائمة</option><option value="number">رقم</option><option value="date">تاريخ</option><option value="amount">مبلغ</option></select></label></div>' +
       '<label id="cfOptWrap" hidden>' + T('f_opts') + '<input id="cfOpts" placeholder="' + T('f_opts_ph') + '"></label>' +
       '<button class="btn primary" type="submit" style="justify-self:start">' + T('f_add') + '</button>' +
     '</form>';
@@ -1497,8 +1497,15 @@ function renderFieldsTab(v) {
   };
 }
 
-const CF_TYPES = { text: 'نص', select: 'اختيار من قائمة', number: 'رقم', date: 'تاريخ' };
-const cfTypeLabel = (k) => LANG === 'en' ? ({ text: 'Text', select: 'Select', number: 'Number', date: 'Date' }[k] || k) : (CF_TYPES[k] || k);
+/* an amount field is money: show it the way a person reads it, keep the raw number in the value */
+function money(v) {
+  const n = Number(v);
+  if (!isFinite(n)) return String(v || '');
+  try { return n.toLocaleString(LANG === 'en' ? 'en-EG' : 'ar-EG', { maximumFractionDigits: 2 }); } catch { return String(n); }
+}
+
+const CF_TYPES = { text: 'نص', select: 'اختيار من قائمة', number: 'رقم', date: 'تاريخ', amount: 'مبلغ' };
+const cfTypeLabel = (k) => LANG === 'en' ? ({ text: 'Text', select: 'Select', number: 'Number', date: 'Date', amount: 'Amount' }[k] || k) : (CF_TYPES[k] || k);
 
 function paintCustomFields(i, host) {
   if (!host) return;
@@ -1513,7 +1520,10 @@ function paintCustomFields(i, host) {
         input = '<select data-cf="' + esc(d.key) + '" style="width:100%;max-width:100%;min-width:0;box-sizing:border-box"><option value="">—</option>' +
           (d.options || []).map(o => '<option value="' + esc(o) + '"' + (String(val) === o ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select>';
       } else {
-        input = '<input data-cf="' + esc(d.key) + '" style="width:100%;max-width:100%;box-sizing:border-box" type="' + (d.type === 'number' ? 'number' : d.type === 'date' ? 'date' : 'text') + '" value="' + esc(val) + '">';
+        const t = d.type === 'number' ? 'number' : d.type === 'date' ? 'date' : d.type === 'amount' ? 'number' : 'text';
+        const extra = d.type === 'amount' ? ' step="0.01" min="0" inputmode="decimal" placeholder="0.00"' : '';
+        input = '<input data-cf="' + esc(d.key) + '" style="width:100%;max-width:100%;box-sizing:border-box" type="' + t + '"' + extra + ' value="' + esc(val) + '">' +
+          (d.type === 'amount' && String(val) !== '' ? '<span class="cf-money">' + esc(money(val)) + '</span>' : '');
       }
       return '<label class="cf-lab"><span>' + esc(d.label) + '</span>' + input + '</label>';
     }).join('') + '</div>';
