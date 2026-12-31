@@ -450,10 +450,8 @@ function renderProject(v) {
       '<span class="state-pill"><span class="dot"></span>' + (S.tab === 'canvas' ? 'شغال' : 'شغال') + '</span>' +
     '</div>' +
     '<div class="proj-tabs">' +
-      (window.innerWidth <= 430
-        ? [['canvas', T('tab_canvas')], ['tasks', T('tab_tasks')], ['activity', T('tab_activity_s')], ['fields', T('tab_fields')], ['integrations', T('tab_integrations_s')], ['members', T('tab_members_s')]]
-        : [['canvas', T('tab_canvas')], ['tasks', T('tab_tasks')], ['activity', T('tab_activity')], ['fields', T('tab_fields')], ['integrations', T('tab_integrations')], ['members', T('tab_members')]])
-        .map(([k, l]) => '<button data-tab="' + k + '" class="' + (S.tab === k ? 'on' : '') + '">' + l + '</button>').join('') +
+      [['canvas', T('tab_canvas'), T('tab_canvas')], ['tasks', T('tab_tasks'), T('tab_tasks')], ['activity', T('tab_activity'), T('tab_activity_s')], ['fields', T('tab_fields'), T('tab_fields')], ['integrations', T('tab_integrations'), T('tab_integrations_s')], ['members', T('tab_members'), T('tab_members_s')]]
+        .map(([k, full, short]) => '<button data-tab="' + k + '" class="' + (S.tab === k ? 'on' : '') + '"><span class="tl-full">' + full + '</span><span class="tl-short">' + short + '</span></button>').join('') +
     '</div>';
   v.append(head);
   const tabsEl = head.querySelector('.proj-tabs');
