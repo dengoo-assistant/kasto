@@ -255,7 +255,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '103';
+const APP_V = '107';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -466,7 +466,7 @@ function renderProject(v) {
       '<span class="state-pill"><span class="dot"></span>' + (S.tab === 'canvas' ? 'شغال' : 'شغال') + '</span>' +
     '</div>' +
     '<div class="proj-tabs">' +
-      [['canvas', T('tab_canvas')], ['tasks', T('tab_tasks')], ['activity', T('tab_activity')], ['fields', T('tab_fields')], ['integrations', T('tab_integrations')], ['members', T('tab_members')]]
+      [['canvas', T('tab_canvas')], ['items', 'البنود'], ['tasks', T('tab_tasks')], ['activity', T('tab_activity')], ['fields', T('tab_fields')], ['integrations', T('tab_integrations')], ['members', T('tab_members')]]
         .map(([k, l]) => '<button data-tab="' + k + '" class="' + (S.tab === k ? 'on' : '') + '">' + l + '</button>').join('') +
     '</div>';
   v.append(head);
@@ -489,6 +489,7 @@ function renderProject(v) {
   body.append(pane, livePanel());
   v.append(body);
   mountLive(body.querySelector('.live'));
+  if (S.tab === 'items') return renderItemsTab(pane);
   if (S.tab === 'tasks') return renderTasksTab(pane);
   if (S.tab === 'activity') return renderActivityTab(pane);
   if (S.tab === 'fields') return renderFieldsTab(pane);
@@ -771,10 +772,53 @@ async function openTask(id) {
   });
 }
 
+function renderItemsTab(pane) {
+  const wrap = el('div', 'pad');
+  wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">البنود</h2>' +
+    '<div class="muted">كل بنود المشروع في مكان واحد — عدّل الخانات مباشرة من الجدول.</div></div>' +
+    '</div><div id="itemsPage"></div>';
+  pane.append(wrap);
+  paintItemsList('#itemsPage');
+}
+
+function renderTimeline(host) {
+  const withDue = S.tasks.filter(t => t.due_at).slice().sort((a, b) => new Date(a.due_at) - new Date(b.due_at));
+  const noDue = S.tasks.filter(t => !t.due_at);
+  const now = Date.now();
+  if (!S.tasks.length) { host.innerHTML = '<div class="empty"><h3>مفيش تاسكات</h3><p>اعمل أول تاسك وحدّد له موعد تسليم.</p></div>'; return; }
+  const groups = [];
+  withDue.forEach(t => {
+    const d = new Date(t.due_at);
+    const key = d.getFullYear() + '-' + (d.getMonth() + 1);
+    let g = groups.find(x => x.key === key);
+    if (!g) { g = { key, label: d.toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-EG', { month: 'long', year: 'numeric' }), rows: [] }; groups.push(g); }
+    g.rows.push(t);
+  });
+  const rowHTML = t => {
+    const d = new Date(t.due_at);
+    const late = d.getTime() < now && t.status !== 'done';
+    const a = t.assignee;
+    return '<div class="tl-row' + (late ? ' late' : '') + '" data-tid="' + t.id + '">' +
+      '<span class="tl-dot ' + (t.status === 'done' ? 'done' : late ? 'late' : 'open') + '"></span>' +
+      '<div class="tl-date">' + d.toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-EG', { day: '2-digit', month: '2-digit' }) + '</div>' +
+      '<div class="tl-body"><div class="tl-title">' + esc(t.title) + '</div>' +
+      '<div class="tl-meta">' + (a ? '<span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' + esc(a.display_name) : '<span>مش متكلّف</span>') +
+      ' · ' + statusLabel(t.status) + (t.priority ? ' · <span class="prio p' + t.priority + '">' + prioLabel(t.priority) + '</span>' : '') +
+      (late ? ' · <span class="bad">متأخر</span>' : '') + '</div></div></div>';
+  };
+  host.innerHTML = '<div class="tl">' + groups.map(g =>
+    '<div class="tl-month">' + esc(g.label) + '</div><div class="tl-group">' + g.rows.map(rowHTML).join('') + '</div>').join('') +
+    (noDue.length ? '<div class="tl-month">' + (LANG === 'en' ? 'No due date' : 'بدون موعد') + '</div><div class="tl-group muted-group">' +
+      noDue.map(t => '<div class="tl-row" data-tid="' + t.id + '"><span class="tl-dot open"></span><div class="tl-date">—</div>' +
+        '<div class="tl-body"><div class="tl-title">' + esc(t.title) + '</div><div class="tl-meta">' + statusLabel(t.status) + '</div></div></div>').join('') + '</div>' : '') +
+    '</div>';
+  host.querySelectorAll('.tl-row').forEach(r => r.onclick = () => openTask(r.dataset.tid));
+}
+
 function renderTasksTab(v) {
   const wrap = el('div', 'pad');
   wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">المهام</h2><div class="muted">تاسكات المشروع — بشر ووكلاء على نفس الجدول.</div></div>' +
-    '<div class="row"><div class="sortseg" id="tvSeg"><button class="seg' + (TV.mode === 'list' ? ' on' : '') + '" data-tv="list">قايمة</button><button class="seg' + (TV.mode === 'board' ? ' on' : '') + '" data-tv="board">كانبان</button></div>' +
+    '<div class="row"><div class="sortseg" id="tvSeg"><button class="seg' + (TV.mode === 'list' ? ' on' : '') + '" data-tv="list">قايمة</button><button class="seg' + (TV.mode === 'board' ? ' on' : '') + '" data-tv="board">كانبان</button><button class="seg' + (TV.mode === 'timeline' ? ' on' : '') + '" data-tv="timeline">تايم لاين</button></div>' +
     '<button class="btn primary" data-go="task">+ تاسك</button></div></div>';
   const host = el('div');
   wrap.append(host); v.append(wrap);
@@ -782,6 +826,7 @@ function renderTasksTab(v) {
     host.innerHTML = '';
     host.classList.toggle('board-wrap', TV.mode === 'board');
     if (TV.mode === 'board') return renderBoard(host);
+    if (TV.mode === 'timeline') return renderTimeline(host);
     const list = el('div', 'list');
     if (!S.tasks.length) list.innerHTML = '<div class="empty"><h3>مفيش تاسكات</h3><p>اعمل أول تاسك وكلّفه لبشري أو لوكيل.</p></div>';
     S.tasks.forEach(t => list.append(taskRow(t)));
@@ -1090,7 +1135,7 @@ function renderSettings(v) {
 }
 
 /* ---------- items slide-over ---------- */
-const ITEMS = { q: '', status: '', sev: '', area: '', kind: '', deliver: false, sort: 'num', sel: null };
+const ITEMS = { q: '', status: '', sev: '', area: '', kind: '', deliver: false, sort: 'num', sel: null, view: (window.innerWidth > 900 ? 'table' : 'list') };
 
 function openItems(sel) {
   const s = $('#slide'), h = $('#slideH'), b = $('#slideB');
@@ -1104,8 +1149,8 @@ function openItems(sel) {
 
 function closeSlide() { $('#slide').classList.remove('open'); ITEMS.sel = null; setMyAct(null); }
 
-function paintItemsList() {
-  const b = $('#slideB');
+function paintItemsList(root) {
+  const b = $(root || '#slideB');
   const KINDS = ['بج', 'ملاحظة', 'اقتراح', 'سيكيورتي'];
   const rows = S.items.filter(i => {
     if (ITEMS.status && i.status !== ITEMS.status) return false;
@@ -1145,12 +1190,15 @@ function paintItemsList() {
       '<button class="fchip' + (ITEMS.deliver ? ' on' : '') + '" data-f="deliver" data-v="1">للتسليم</button>' +
       [...new Set(S.items.flatMap(x => x.tags || []))].slice(0, 8).map(t => chip('tag', t, '#' + t)).join('') +
       '<button class="fchip clear" data-clear="1">مسح الفلاتر</button></div>' +
+    (root && window.innerWidth > 900 ? '<div class="sortseg" style="margin-bottom:10px">' +
+      [['table', 'جدول'], ['list', 'كروت']].map(([k, l]) => '<button class="seg' + (ITEMS.view === k ? ' on' : '') + '" data-iv="' + k + '">' + l + '</button>').join('') + '</div>' : '') +
     '<div class="sortseg">' + [['num', 'الترتيب'], ['sev', 'الخطورة'], ['status', 'الحالة']].map(([k, l]) =>
       '<button class="seg' + (ITEMS.sort === k ? ' on' : '') + '" data-sort="' + k + '">' + l + '</button>').join('') + '</div>' +
     '<div class="muted" style="font-size:12px;margin-bottom:8px">' + rows.length + ' بند معروض</div><div id="itemList"></div>';
 
   const list = $('#itemList');
-  rows.slice(0, 200).forEach(i => {
+  if (root && ITEMS.view === 'table' && window.innerWidth > 900) { paintItemsTable(list, rows); }
+  else rows.slice(0, 200).forEach(i => {
     const btn = el('button', 'ritem' + (ITEMS.sel === i.id ? ' on' : ''));
     btn.innerHTML = '<span class="ritem-num">' + esc(i.num || '—') + '</span><span><b>' + esc(i.title) + '</b>' +
       '<span class="ritem-meta"><span class="dot ' + sevClass(i.sev) + '"></span>' + esc(i.sev || '—') + ' · ' + esc(i.kind) + ' · ' + esc(i.status) + dueChip(i) +
@@ -1158,7 +1206,7 @@ function paintItemsList() {
     btn.onclick = () => paintItem(i.id);
     list.append(btn);
   });
-  $('#iq').oninput = e => { ITEMS.q = e.target.value; const keep = ITEMS.sel; paintItemsList(); if (keep) paintItem(keep); const q = $('#iq'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } };
+  $('#iq').oninput = e => { ITEMS.q = e.target.value; const keep = ITEMS.sel; paintItemsList(root); if (keep) paintItem(keep); const q = $('#iq'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } };
   $('#ist').onchange = e => { ITEMS.status = e.target.value; paintItemsList(); };
   $('#isv').onchange = e => { ITEMS.sev = e.target.value; paintItemsList(); };
   b.querySelectorAll('[data-f]').forEach(btn => btn.onclick = () => {
@@ -1167,6 +1215,7 @@ function paintItemsList() {
     paintItemsList();
   });
   b.querySelectorAll('[data-sort]').forEach(btn => btn.onclick = () => { ITEMS.sort = btn.dataset.sort; paintItemsList(); });
+  b.querySelectorAll('[data-iv]').forEach(btn => btn.onclick = () => { ITEMS.view = btn.dataset.iv; paintItemsList(root); });
   const cl = b.querySelector('[data-clear]');
   if (cl) cl.onclick = () => { ITEMS.q = ''; ITEMS.status = ''; ITEMS.sev = ''; ITEMS.area = ''; ITEMS.kind = ''; ITEMS.deliver = false; paintItemsList(); };
 }
@@ -1361,6 +1410,48 @@ async function paintChecks(i) {
       paintChecks(i);
     } catch (err) { toast('مش اتضاف: ' + err.message); inp.value = v; }
   };
+}
+
+const SEVS = ['عالي', 'متوسط', 'منخفض'];
+const STSS = ['جديد', 'إعادة اختبار', 'اتحلت'];
+function paintItemsTable(host, rows) {
+  const head = '<thead><tr><th>#</th><th>' + (LANG === 'en' ? 'Title' : 'العنوان') + '</th><th>' + (LANG === 'en' ? 'Kind' : 'النوع') + '</th>' +
+    '<th>' + (LANG === 'en' ? 'Severity' : 'الخطورة') + '</th><th>' + (LANG === 'en' ? 'Status' : 'الحالة') + '</th>' +
+    '<th>' + (LANG === 'en' ? 'Due' : 'التسليم') + '</th><th>' + (LANG === 'en' ? 'Tags' : 'تاجات') + '</th></tr></thead>';
+  const body = rows.slice(0, 300).map(i =>
+    '<tr data-row="' + i.id + '">' +
+      '<td class="c-num">' + esc(i.num || '—') + '</td>' +
+      '<td class="c-title"><input class="cell-in" data-edit="title" value="' + esc(i.title) + '"></td>' +
+      '<td class="c-kind">' + esc(i.kind) + '</td>' +
+      '<td><select class="cell-sel" data-edit="sev">' + SEVS.map(v => '<option' + (i.sev === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></td>' +
+      '<td><select class="cell-sel" data-edit="status">' + STSS.map(v => '<option' + (i.status === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></td>' +
+      '<td><input class="cell-in c-date' + (i.due_at ? '' : ' empty') + '" type="date" data-edit="due_at" value="' + esc(i.due_at || '') + '"></td>' +
+      '<td class="c-tags">' + ((i.tags || []).map(t => '<span class="tag">#' + esc(t) + '</span>').join('') || '—') + '</td>' +
+    '</tr>').join('');
+  host.innerHTML = '<div class="itable-wrap"><table class="itable">' + head + '<tbody>' + body + '</tbody></table></div>' +
+    '<div class="muted" style="font-size:11.5px;margin-top:8px">' + (LANG === 'en' ? 'Edit any cell — changes save on blur' : 'عدّل أي خانة مباشرة — الحفظ عند الخروج من الخانة') + '</div>';
+  host.querySelectorAll('tr[data-row]').forEach(tr => {
+    const id = tr.dataset.row;
+    const it = S.items.find(x => x.id === id); if (!it) return;
+    const commit = async (field, val) => {
+      if ((it[field] || '') === (val || '')) return;
+      const patch = {}; patch[field] = val || null;
+      try {
+        await api('/rest/v1/items?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(patch) });
+        it[field] = val || null;
+        logItem(id, field === 'due_at' ? 'due' : field, field === 'due_at' ? { due: val } : { to: val });
+        toast('اتحفظ');
+      } catch (e) { toast('مش اتحفظ: ' + e.message); tr.querySelector('[data-edit="' + field + '"]').value = it[field] || ''; }
+    };
+    tr.querySelectorAll('[data-edit]').forEach(el => {
+      const field = el.dataset.edit;
+      if (el.tagName === 'SELECT') el.onchange = () => commit(field, el.value);
+      else el.onblur = () => commit(field, el.value.trim());
+      if (field === 'due_at') { el.onfocus = () => el.classList.remove('empty'); el.onblur = () => { if (!el.value) el.classList.add('empty'); }; }
+      if (el.tagName === 'INPUT' && field === 'title') el.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); el.blur(); } };
+    });
+    tr.querySelector('.c-num').onclick = () => paintItem(id);
+  });
 }
 
 function paintItem(id) {
@@ -2028,7 +2119,7 @@ async function route() {
   const parts = head;
   if (parts[0] === 'p' && parts[1]) {
     const slug = parts[1];
-    const tab = ['canvas', 'tasks', 'activity', 'fields', 'integrations', 'members'].includes(parts[2]) ? parts[2] : 'canvas';
+    const tab = ['canvas', 'items', 'tasks', 'activity', 'fields', 'integrations', 'members'].includes(parts[2]) ? parts[2] : 'canvas';
     let p = null;
     for (let i = 0; i < 2 && !p; i++) {
       try { await loadProjects(); } catch (e) { if (i === 1) break; await new Promise(r => setTimeout(r, 700)); continue; }
