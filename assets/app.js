@@ -931,7 +931,7 @@ async function route() {
     await loadProject(p.id);
     S.view = 'home'; S.tab = tab; showApp(); render();
     if (qp.get('i')) openItems(qp.get('i'));
-    else if (qp.get('n')) setTimeout(() => focusNote(qp.get('n')), 60);
+    else if (qp.get('n')) setTimeout(() => { focusNote(qp.get('n')); openNoteThread(qp.get('n')); }, 200);
     return;
   }
   await loadProjects();
