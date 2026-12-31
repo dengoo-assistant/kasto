@@ -255,7 +255,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '109';
+const APP_V = '110';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -1177,9 +1177,10 @@ function paintItemsList(root) {
     if (ITEMS.kind && i.kind !== ITEMS.kind) return false;
     if (ITEMS.deliver && !i.deliver) return false;
     if (ITEMS.tag && !((i.tags || []).includes(ITEMS.tag))) return false;
-    const q = ITEMS.q.trim();
+    const q = ITEMS.q.trim().toLowerCase();
     if (!q) return true;
-    return (i.title + ' ' + (i.screen || '') + ' ' + i.key + ' ' + (i.num || '')).includes(q);
+    const hay = [i.title, i.screen, i.key, i.num, i.body, i.detail, i.desc, (i.tags || []).join(' ')].filter(Boolean).join(' ').toLowerCase();
+    return hay.includes(q);
   });
   const sevRank = { 'عالي': 0, 'متوسط': 1, 'منخفض': 2 };
   const stRank = { 'جديد': 0, 'إعادة اختبار': 1, 'اتحلت': 2 };
@@ -1215,9 +1216,9 @@ function paintItemsList(root) {
       '<button class="seg' + (ITEMS.sort === k ? ' on' : '') + '" data-sort="' + k + '">' + l + '</button>').join('') + '</div>' +
     '<div class="muted" style="font-size:12px;margin-bottom:8px">' + rows.length + ' بند معروض</div><div id="itemList"></div>';
 
-  const list = $('#itemList');
+  const list = b.querySelector('#itemList');
   if (root && ITEMS.view === 'table' && window.innerWidth > 900) { paintItemsTable(list, rows); }
-  else rows.slice(0, 200).forEach(i => {
+  else { list.textContent = ''; rows.slice(0, 200).forEach(i => {
     const btn = el('button', 'ritem' + (ITEMS.sel === i.id ? ' on' : ''));
     btn.innerHTML = '<span class="ritem-num">' + esc(i.num || '—') + '</span><span><b>' + esc(i.title) + '</b>' +
       '<span class="ritem-meta"><span class="dot ' + sevClass(i.sev) + '"></span>' + esc(i.sev || '—') + ' · ' + esc(i.kind) + ' · ' + esc(i.status) + dueChip(i) +
@@ -1225,23 +1226,36 @@ function paintItemsList(root) {
     btn.dataset.drag = i.id;
     btn.onclick = () => paintItem(i.id);
     list.append(btn);
-  });
+  }); }
   if (ITEMS.sort === 'manual' && !(root && ITEMS.view === 'table')) {
     wireReorder(list, (from, to) => reorderList(S.items, from, to, '/rest/v1/items?id=eq.').then(ok => { if (ok) { toast('الترتيب اتحفظ'); paintItemsList(root); } }));
   }
   saveItemsFilters();
-  $('#iq').oninput = e => { ITEMS.q = e.target.value; const keep = ITEMS.sel; paintItemsList(root); if (keep) paintItem(keep); const q = $('#iq'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } };
-  $('#ist').onchange = e => { ITEMS.status = e.target.value; paintItemsList(); };
-  $('#isv').onchange = e => { ITEMS.sev = e.target.value; paintItemsList(); };
+  const iq = b.querySelector('#iq');
+  if (iq) iq.oninput = e => {
+    ITEMS.q = e.target.value;
+    const keep = ITEMS.sel;
+    paintItemsList(root);
+    if (keep && !root) paintItem(keep);
+    const again = (root ? $(root) : b).querySelector('#iq');
+    if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+  };
+  const ist = b.querySelector('#ist');
+  if (ist) ist.onchange = e => { ITEMS.status = e.target.value; paintItemsList(root); };
+  const isv = b.querySelector('#isv');
+  if (isv) isv.onchange = e => { ITEMS.sev = e.target.value; paintItemsList(root); };
   b.querySelectorAll('[data-f]').forEach(btn => btn.onclick = () => {
     const k = btn.dataset.f, v = btn.dataset.v;
     if (k === 'deliver') ITEMS.deliver = !ITEMS.deliver; else ITEMS[k] = (ITEMS[k] === v ? '' : v);
-    paintItemsList();
+    paintItemsList(root);
   });
-  b.querySelectorAll('[data-sort]').forEach(btn => btn.onclick = () => { ITEMS.sort = btn.dataset.sort; paintItemsList(); });
+  b.querySelectorAll('[data-sort]').forEach(btn => btn.onclick = () => { ITEMS.sort = btn.dataset.sort; paintItemsList(root); });
   b.querySelectorAll('[data-iv]').forEach(btn => btn.onclick = () => { ITEMS.view = btn.dataset.iv; paintItemsList(root); });
   const cl = b.querySelector('[data-clear]');
-  if (cl) cl.onclick = () => { ITEMS.q = ''; ITEMS.status = ''; ITEMS.sev = ''; ITEMS.area = ''; ITEMS.kind = ''; ITEMS.deliver = false; paintItemsList(); };
+  if (cl) cl.onclick = () => {
+    ITEMS.q = ''; ITEMS.status = ''; ITEMS.sev = ''; ITEMS.area = ''; ITEMS.kind = ''; ITEMS.deliver = false; ITEMS.tag = null; ITEMS.sort = 'manual';
+    paintItemsList(root);
+  };
 }
 
 function daysLeft(due) {
@@ -1452,6 +1466,7 @@ function paintItemsTable(host, rows) {
       '<td><input class="cell-in c-date' + (i.due_at ? '' : ' empty') + '" type="date" data-edit="due_at" value="' + esc(i.due_at || '') + '"></td>' +
       '<td class="c-tags">' + ((i.tags || []).map(t => '<span class="tag">#' + esc(t) + '</span>').join('') || '—') + '</td>' +
     '</tr>').join('');
+  host.textContent = '';
   host.innerHTML = '<div class="itable-wrap"><table class="itable">' + head + '<tbody>' + body + '</tbody></table></div>' +
     '<div class="muted" style="font-size:11.5px;margin-top:8px">' + (LANG === 'en' ? 'Edit any cell — changes save on blur' : 'عدّل أي خانة مباشرة — الحفظ عند الخروج من الخانة') + '</div>';
   host.querySelectorAll('tr[data-row]').forEach(tr => {
@@ -2306,7 +2321,7 @@ async function route() {
     if (!$('#slide').classList.contains('open')) {
       openItems();
       // on a phone the sheet covers the topbar, so the caret must move to the sheet's own field
-      if (window.innerWidth <= 900) { const iq = $('#iq'); if (iq) { iq.focus(); iq.setSelectionRange(iq.value.length, iq.value.length); } }
+      if (window.innerWidth <= 900) { const iq = document.querySelector('#itemsPage #iq') || document.querySelector('#slideB #iq'); if (iq) { iq.focus(); iq.setSelectionRange(iq.value.length, iq.value.length); } }
     } else paintItemsList();
   };
   document.addEventListener('keydown', (e) => {
