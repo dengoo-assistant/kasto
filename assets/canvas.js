@@ -21,7 +21,7 @@ const CANVAS = {
     this.positions = this.readPositions();
     wrap.innerHTML = '';
     this.wires = el('svg', 'wires');
-    this.depWires = el('svg', 'wires dep-wires');
+    this.depWires = el('div', 'dep-layer');
     this.layer = el('div', 'canvas');
     // the dependency wires live inside the layer, so they carry exactly the same pan and zoom
     // as the cards they join. Drawing them in a second top-level svg meant two transforms that
@@ -275,6 +275,7 @@ const CANVAS = {
     }
     // a dependency is a real edge on the board: a dashed line from the waiting card to its blocker
     let depD = '';
+    window.__depSegs = [];
     try {
       const byId = new Map();
       cards.forEach(c => { if (c.dataset.task) byId.set(c.dataset.task, c); });
@@ -298,6 +299,7 @@ const CANVAS = {
               // an orthogonal route: out of the card, across the gap, then into the other card.
               // It reads as a wire rather than a stray curve, and it stays visible when the two
               // cards sit close together.
+              window.__depSegs.push({ ax: ax, ay: ay, bx: bx, by: by });
               const R = 8;
               const sgn = dx >= 0 ? 1 : -1;
               const ax2 = ax + sgn * R;
@@ -315,17 +317,22 @@ const CANVAS = {
     } catch { }
     this.wires.innerHTML = d ? '<path d="' + d + '"/>' : '';
     if (this.depWires) {
-      // no viewBox: one user unit is one layer pixel, the same space the cards are placed in
-      const dw = this.depWires;
-      let mw = 0, mh = 0;
-      cards.forEach(c => {
-        mw = Math.max(mw, (parseFloat(c.style.left) || 0) + (c.offsetWidth || 236) + 80);
-        mh = Math.max(mh, (parseFloat(c.style.top) || 0) + (c.offsetHeight || 130) + 80);
+      // the wire is a right-angle route built from box borders: a dashed left/right edge for the
+      // vertical run and a dashed top/bottom edge for the horizontal one. Plain boxes render
+      // exactly where they are put, at any zoom, which a path in a second svg did not.
+      const dl = this.depWires;
+      dl.innerHTML = '';
+      (window.__depSegs || []).forEach(g => {
+        const L = Math.min(g.ax, g.bx), T = Math.min(g.ay, g.by);
+        const W = Math.max(Math.abs(g.bx - g.ax), 1), H = Math.max(Math.abs(g.by - g.ay), 1);
+        const b = el('div', 'dep-wire ' +
+          (g.ax <= g.bx ? 'v-l ' : 'v-r ') +
+          (g.by >= g.ay ? 'h-b ' : 'h-t ') +
+          (g.ax <= g.bx ? (g.by >= g.ay ? 'c-bl' : 'c-tl') : (g.by >= g.ay ? 'c-br' : 'c-tr')));
+        b.style.left = L + 'px'; b.style.top = T + 'px';
+        b.style.width = W + 'px'; b.style.height = H + 'px';
+        dl.append(b);
       });
-      dw.removeAttribute('viewBox');
-      dw.setAttribute('width', Math.max(mw, 600)); dw.setAttribute('height', Math.max(mh, 400));
-      dw.style.width = Math.max(mw, 600) + 'px'; dw.style.height = Math.max(mh, 400) + 'px';
-      dw.innerHTML = depD ? '<path class="dep" d="' + depD + '"/>' : '';
     }
   },
 
