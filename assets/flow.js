@@ -208,7 +208,7 @@ function openCmdk(prefill) {
     '<input class="ck-in" type="text" autocomplete="off" placeholder="اكتب أمر أو اسم…" aria-label="أوامر وبحث">' +
     '<span class="kbd ck-esc">esc</span></div>' +
     '<div class="ck-list"></div>' +
-    '<div class="ck-foot"><span><b>↑</b><b>↓</b> تنقّل</span><span><b>↵</b> نفّذ</span><span><b>⌘K</b> اقفل</span>' +
+    '<div class="ck-foot"><span><b>↑</b><b>↓</b> تنقّل</span><span><b>↵</b> نفّذ</span><span><b dir="ltr">' + ((typeof IS_MAC !== 'undefined' && IS_MAC) ? '⌘ K' : 'Ctrl K') + '</b> اقفل</span>' +
     '<span class="ck-brand">Kasto</span></div></div>';
   document.body.append(root);
   CMDK.root = root;
