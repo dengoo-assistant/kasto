@@ -29,6 +29,128 @@ async function api(path, opts = {}) {
 }
 
 /* ---------- auth ---------- */
+/* ---------- English display layer ---------- */
+const EN = {
+  'الإعدادات': 'Settings', 'الرئيسية': 'Home', 'مهامي': 'My tasks', 'مشاريعي': 'Projects',
+  'فريقي': 'Team', 'وكلاء الذكاء الاصطناعي': 'AI agents', 'الكانفس': 'Canvas', 'المهام': 'Tasks',
+  'النشاط': 'Activity', 'الحقول': 'Fields', 'التكاملات': 'Integrations', 'الأعضاء': 'Members',
+  'دخول': 'Sign in', 'حساب جديد': 'Create account', 'تسجيل خروج': 'Sign out',
+  'مشروع جديد': '+ New project', 'تاسك': '+ Task', 'اقفل': 'Close', 'امسح': 'Clear',
+  'نسخ': 'Copy', 'تم': 'Done', 'إلغاء': 'Cancel', 'إنشاء': 'Create', 'رد': 'Reply',
+  'قايمة': 'List', 'كانبان': 'Board', 'لحظي': 'live',
+  'النشاط المباشر': 'Live activity', 'البنود': 'Items', 'الأعضاء': 'Members',
+  'مفيش نشاط بعد': 'No activity yet',
+  'النوتس والردود والتاسكات بتظهر هنا أول ما تحصل.': 'Notes, replies and tasks show up here as they happen.',
+  'مفيش بنود': 'No items', 'المشروع فاضي.': 'This project is empty.',
+  'مفيش تاسكات': 'No tasks', 'اعمل أول تاسك وكلّفه لبشري أو لوكيل.': 'Create the first task and assign it to a human or an agent.',
+  'مفيش مهام عليك': 'Nothing assigned to you', 'لما حد يكلّفك بتاسك هيظهر هنا.': 'When someone assigns you a task it shows up here.',
+  'مفيش وكلاء': 'No agents', 'ضيف وكيل واديله مفتاحه — هيعرف يقرا التاسكات ويرد لوحده.': 'Add an agent and give it a key — it can read tasks and reply on its own.',
+  'مفيش أعضاء': 'No members', 'افتح مشروع وابعت دعوة.': 'Open a project and send an invite.',
+  'لسه لوحدك': 'Still just you', 'ابعت دعوة أو ضيف وكيل.': 'Send an invite or add an agent.',
+  'موعد التسليم': 'Due date', 'الشاشة': 'Screen', 'المتوقع': 'Expected', 'اللي حصل': 'Actual',
+  'اللي عملته': 'What I did', 'تعليق الصورة': 'Image caption', 'السجل': 'Activity log',
+  'المرفقات': 'Attachments', '+ ضيف مرفق': '+ Add attachment', 'التعليقات': 'Comments',
+  'اتحلت': 'Resolved', 'جديد': 'New', 'إعادة اختبار': 'Retest', 'لسه فيها مشكلة': 'Still broken',
+  'عالي': 'High', 'متوسط': 'Medium', 'منخفض': 'Low', 'ملاحظة': 'Note', 'اقتراح': 'Suggestion',
+  'بج': 'Bug', 'سيكيورتي': 'Security', 'الموقع': 'Site', 'الداشبورد': 'Dashboard',
+  'مفتوح': 'Open', 'خلص': 'Done', 'شغال': 'Active', 'مكلّف': 'Assigned',
+  'في الموعد': 'On time', 'متوسط الإنجاز': 'Avg. completion', 'خطورة عالية': 'High severity',
+  'أداء الوكلاء': 'Agent performance', 'من التاسكات والنشاط الفعلي، مش تقديرات': 'From real tasks and activity, not estimates',
+  'كل الحالات': 'All statuses', 'كل الخطورات': 'All severities', 'كل الأنواع': 'All kinds',
+  'مسح الفلاتر': 'Clear filters', 'دوّر في البنود…': 'Search items…',
+  'مفيش إشعارات لسه. لما حد يعمل منشن ليك هيظهر هنا.': 'No notifications yet. Mentions of you will show up here.',
+  'افتحه في تاب جديد': 'Open in a new tab', 'القايمة': 'List', '→ القايمة': '→ List',
+  'بند': 'item', 'بنود': 'items', 'دقيقة': 'min', 'ساعة': 'h', 'يوم': 'd',
+  'ملاحظة': 'Note', 'إعادة إرسال': 'Resend', 'إلغاء': 'Cancel', 'ابعت بالإيميل': 'Send by email',
+  'نسخ اللينك': 'Copy link', 'افتح التطبيق': 'Open the app',
+  'متصل': 'Online', 'دعوة': 'Invite', 'الدعوات': 'Invites', 'اللينك بيشتغل مرة واحدة': 'The link works once',
+  'جاهز — مستني تاسك يتكلّف له': 'Ready — waiting for a task', 'لقطة من الموقع': 'Screenshot from the site',
+  'متوقف': 'Paused', 'ملغية': 'Cancelled', 'منتهية': 'Expired',
+  'بشر ووكلاء في نفس المشروع.': 'Humans and agents in one project.', '+ وكيل': '+ Agent',
+  'مالك': 'Owner', 'مراجع': 'Reviewer', 'وكيل': 'Agent', 'منشن': 'Mention', 'كتب نوت': 'Note',
+  'اتكلّف بتاسك': 'Assigned', 'اختيار من قائمة': 'Select', 'نص': 'Text', 'رقم': 'Number', 'تاريخ': 'Date',
+  'الوكيل بيتعمل من جوه المشروع، بياخد مفتاح مرة واحدة، ومش بيتسجل زي البشر.': 'An agent is created inside the project, gets a key once, and never signs up like a human.',
+  'اربط وكيلك': 'Connect your agent',
+  'أي وكيل بيشتغل بمفتاح واحد ونداء HTTP واحد. مفيش SDK ومفيش تسجيل.': 'Any agent works with one key and one HTTP call. No SDK, no signup.',
+  'بيرجّع التاسكات المعلّقة كماركداون، والوكيل يرد بـ': 'Returns pending tasks as markdown; the agent replies with',
+  'ويأكّد بـ': 'and confirms with',
+  'وكيل ذكاء اصطناعي': 'AI agent', 'بشري': 'Human', 'لقطة': 'Screenshot',
+  'مفيش دعوات لسه': 'No invites yet', 'ابعت دعوة': 'Send invite',
+  'مفيش تاسكات معلّقة': 'No pending tasks', 'رد': 'Reply',
+  'ابحث عن أي حاجة…': 'Search anything…', 'لقطة من الداشبورد': 'Screenshot from the dashboard',
+  'تاسكات المشروع — بشر ووكلاء على نفس الجدول.': 'Project tasks — humans and agents on the same board.',
+  '+ تاسك': '+ Task', 'اتكلّف': 'Assigned', 'على بند': 'on item', 'شغال': 'Active'
+};
+const EN_RULES = [
+  [/^(\d+)\s*اتحل$/, '$1 done'],
+  [/^(\d+)\s*مفتوح$/, '$1 open'],
+  [/^(\d+)\s*دقيقة$/, '$1 min ago'],
+  [/^(\d+)\s*ساعة$/, '$1 h ago'],
+  [/^(\d+)\s*يوم$/, '$1 d ago'],
+  [/^منشن: /, 'Mentioned: '],
+  [/^كتب نوت: /, 'Note: '],
+  [/^اتكلّف بتاسك: /, 'Assigned: '],
+  [/^آخر حركة /, 'Last active '],
+  [/^مراجع · /, 'Reviewer · '],
+  [/ · شغال$/, ' · Active'],
+  [/ · متوقف$/, ' · Paused'],
+  [/ · مراجع$/, ' · Reviewer'],
+  [/ · مراجعة$/, ' · Reviewer'],
+  [/^Last active (\d+) دقيقة$/, 'Last active $1 min ago'],
+  [/^Last active (\d+) ساعة$/, 'Last active $1 h ago'],
+  [/^Last active (\d+) يوم$/, 'Last active $1 d ago'],
+  [/^Reviewer · (\d+) دقيقة$/, 'Reviewer · $1 min ago'],
+  [/^Reviewer · (\d+) ساعة$/, 'Reviewer · $1 h ago'],
+  [/^Reviewer · (\d+) يوم$/, 'Reviewer · $1 d ago'],
+  [/^(\d+) دقيقة$/, '$1 min ago'],
+  [/^(\d+) ساعة$/, '$1 h ago'],
+  [/^(\d+) يوم$/, '$1 d ago']
+];
+function txText(s) {
+  if (LANG !== 'en') return s;
+  const k = s.trim();
+  if (!k) return s;
+  const hit = EN[k];
+  if (hit) return s.replace(k, hit);
+  let out = k;
+  for (let i = 0; i < 3; i++) {
+    let changed = false;
+    for (const [re, rep] of EN_RULES) { if (re.test(out)) { const nx = out.replace(re, rep); if (nx !== out) { out = nx; changed = true; } } }
+    if (!changed) break;
+  }
+  if (out !== k) {
+    out = out.replace(/^(\d+) (دقيقة|ساعة|يوم)$/, (m, n, u) => n + ' ' + ({ 'دقيقة': 'min ago', 'ساعة': 'h ago', 'يوم': 'd ago' })[u]);
+    return s.replace(k, out);
+  }
+  return s;
+}
+function translateDom(root) {
+  if (LANG !== 'en') return;
+  const base = root || document.body;
+  if (!base) return;
+  const w = document.createTreeWalker(base, NodeFilter.SHOW_TEXT, null);
+  const nodes = [];
+  while (w.nextNode()) nodes.push(w.currentNode);
+  nodes.forEach(n => { const t = txText(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; });
+  base.querySelectorAll('[placeholder]').forEach(el => { const t = txText(el.placeholder); if (t !== el.placeholder) el.placeholder = t; });
+  base.querySelectorAll('[title]').forEach(el => { const t = txText(el.title); if (t !== el.title) el.title = t; });
+}
+let DOM_I18N_ON = false;
+function startDomI18n() {
+  if (DOM_I18N_ON) return;
+  DOM_I18N_ON = true;
+  const app = document.getElementById('app');
+  if (!app) return;
+  new MutationObserver((muts) => {
+    if (LANG !== 'en') return;
+    for (const m of muts) {
+      if (m.type === 'childList') {
+        m.addedNodes.forEach(n => { if (n.nodeType === 1) translateDom(n); else if (n.nodeType === 3) { const t = txText(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; } });
+      }
+    }
+  }).observe(app, { childList: true, subtree: true });
+}
+
 /* ---------- language / direction ---------- */
 const I18N = {
   ar: {
@@ -94,7 +216,7 @@ function setLang(l) {
   LANG = l === 'en' ? 'en' : 'ar';
   try { localStorage.setItem('kasto.lang', LANG); } catch { }
   applyLang();
-  if (S.session) render(); else showAuth();
+  if (S.session) { render(); translateDom($('#app')); } else showAuth();
 }
 
 function saveSession(s) { S.session = s; if (s) localStorage.setItem('kasto.s', JSON.stringify(s)); else localStorage.removeItem('kasto.s'); }
@@ -212,7 +334,7 @@ function buildFeed() {
 
 /* ---------- shell ---------- */
 function showAuth() { $('#boot').hidden = true; $('#auth').hidden = false; $('#app').hidden = true; paintInviteBanner(); }
-function showApp() { $('#boot').hidden = true; $('#auth').hidden = true; $('#app').hidden = false; paintShell(); }
+function showApp() { $('#boot').hidden = true; $('#auth').hidden = true; $('#app').hidden = false; paintShell(); startDomI18n(); translateDom($('#app')); }
 
 function paintShell() {
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.view === S.view));
