@@ -452,6 +452,11 @@ function renderProject(v) {
         .map(([k, l]) => '<button data-tab="' + k + '" class="' + (S.tab === k ? 'on' : '') + '">' + l + '</button>').join('') +
     '</div>';
   v.append(head);
+  const tabsEl = head.querySelector('.proj-tabs');
+  const onTab = head.querySelector('.proj-tabs button.on');
+  if (tabsEl && onTab && tabsEl.scrollWidth > tabsEl.clientWidth + 4) {
+    tabsEl.scrollLeft = Math.max(0, onTab.offsetLeft - 12);
+  }
   head.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
     S.tab = b.dataset.tab;
     const base = '#/p/' + S.project.slug;

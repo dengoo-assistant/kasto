@@ -71,7 +71,7 @@ const CANVAS = {
     S.tasks.slice(0, 3).forEach(t => {
       const card = el('div', 'card-abs taskcard');
       card.dataset.kind = 'task';
-      const steps = ['اتكلّف', 'شغال', 'مراجعة', 'خلص'];
+      const steps = (typeof LANG !== 'undefined' && LANG === 'en') ? ['Assigned', 'Active', 'Review', 'Done'] : ['اتكلّف', 'شغال', 'مراجعة', 'خلص'];
       const idx = { open: 0, in_progress: 1, blocked: 1, review: 2, done: 3 }[t.status] ?? 0;
       card.innerHTML = '<div class="cn-head">' + icon('check') + '<span class="t-title">' + esc(t.title) + '</span></div>' +
         '<div class="t-sub">' + (t.assignee ? esc(t.assignee.display_name) : 'مش متكلّف') + ' · ' + statusLabel(t.status) + '</div>' +
