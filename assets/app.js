@@ -249,6 +249,7 @@ const EN = {
   'اللي عملته': 'What I did', 'تعليق الصورة': 'Image caption', 'السجل': 'Activity log',
   'المرفقات': 'Attachments', '+ ضيف مرفق': '+ Add attachment', 'التعليقات': 'Comments',
   'اتحلت': 'Resolved', 'جديد': 'New', 'إعادة اختبار': 'Retest', 'لسه فيها مشكلة': 'Still broken',
+  'متعذّر بسبب الصلاحيات': 'Blocked by permissions',
   'عالي': 'High', 'متوسط': 'Medium', 'منخفض': 'Low', 'ملاحظة': 'Note', 'اقتراح': 'Suggestion',
   'بج': 'Bug', 'سيكيورتي': 'Security', 'الموقع': 'Site', 'الداشبورد': 'Dashboard',
   'مفتوح': 'Open', 'خلص': 'Done', 'شغال': 'Active', 'مكلّف': 'Assigned',
@@ -425,7 +426,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '247';
+const APP_V = '248';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -799,7 +800,8 @@ const STATUS_AR = { open: 'مفتوح', in_progress: 'شغال', blocked: 'مت�
 const STATUS_EN = { open: 'Open', in_progress: 'Active', blocked: 'Paused', review: 'Review', done: 'Done', canceled: 'Cancelled' };
 const ENUM_EN = {
   'عالي': 'High', 'متوسط': 'Medium', 'منخفض': 'Low',
-  'جديد': 'New', 'اتحلت': 'Resolved', 'إعادة اختبار': 'Retest',
+  'جديد': 'New', 'اتحلت': 'Resolved', 'إعادة اختبار': 'Retest', 'لسه فيها مشكلة': 'Still broken',
+  'متعذّر بسبب الصلاحيات': 'Blocked by permissions',
   'بج': 'Bug', 'ملاحظة': 'Note', 'اقتراح': 'Suggestion', 'سيكيورتي': 'Security',
   'لسه فيها مشكلة': 'Still broken'
 };
@@ -2917,7 +2919,7 @@ function paintItemsList(root) {
     return hay.includes(q);
   });
   const sevRank = { 'عالي': 0, 'متوسط': 1, 'منخفض': 2 };
-  const stRank = { 'جديد': 0, 'إعادة اختبار': 1, 'اتحلت': 2 };
+  const stRank = { 'جديد': 0, 'إعادة اختبار': 1, 'لسه فيها مشكلة': 1, 'متعذّر بسبب الصلاحيات': 2, 'اتحلت': 3 };
   rows.sort((a, c) => {
     if (ITEMS.sort === 'manual') return (a.position ?? 9999) - (c.position ?? 9999) || String(a.num).localeCompare(String(c.num), 'ar', { numeric: true });
     if (ITEMS.sort === 'sev') return (sevRank[a.sev] ?? 9) - (sevRank[c.sev] ?? 9) || String(a.num).localeCompare(String(c.num), 'ar', { numeric: true });
@@ -2944,7 +2946,7 @@ function paintItemsList(root) {
         '<button class="seg' + (ITEMS.view === k ? ' on' : '') + '" data-iv="' + k + '">' + l + '</button>').join('') + '</div>' : '') + '</div>' +
     '<div class="isheet" id="iSheet"><div class="isheet-h"><b>' + (LANG === 'en' ? 'Filters' : 'الفلاتر') + '</b>' +
       '<button class="isheet-x" id="iSheetX" type="button" aria-label="اقفل">×</button></div>' +
-      '<div class="filters"><select id="ist"><option value="">' + (LANG === 'en' ? 'All statuses' : 'كل الحالات') + '</option>' + ['جديد', 'اتحلت', 'إعادة اختبار'].map(x => '<option value="' + x + '"' + (ITEMS.status === x ? ' selected' : '') + '>' + enumLabel(x) + '</option>').join('') + '</select>' +
+      '<div class="filters"><select id="ist"><option value="">' + (LANG === 'en' ? 'All statuses' : 'كل الحالات') + '</option>' + STSS.map(x => '<option value="' + x + '"' + (ITEMS.status === x ? ' selected' : '') + '>' + enumLabel(x) + '</option>').join('') + '</select>' +
       '<select id="isv"><option value="">' + (LANG === 'en' ? 'All severities' : 'كل الخطورة') + '</option>' + ['عالي', 'متوسط', 'منخفض'].map(x => '<option value="' + x + '"' + (ITEMS.sev === x ? ' selected' : '') + '>' + enumLabel(x) + '</option>').join('') + '</select></div>' +
     '<div class="chips">' + chip('area', '', LANG === 'en' ? 'All areas' : 'كل الأماكن') + chip('area', 'site', LANG === 'en' ? 'Site' : 'الموقع') + chip('area', 'dash', LANG === 'en' ? 'Dashboard' : 'الداشبورد') +
       chip('kind', '', LANG === 'en' ? 'All kinds' : 'كل الأنواع') + KINDS.map(k => chip('kind', k, enumLabel(k))).join('') +
@@ -3220,7 +3222,17 @@ async function paintChecks(i) {
 }
 
 const SEVS = ['عالي', 'متوسط', 'منخفض'];
-const STSS = ['جديد', 'إعادة اختبار', 'اتحلت'];
+/* every status the data actually uses: a status missing from this list makes the select
+   fall back to its first option, so the table would show "جديد" over a broken item */
+const STSS = ['جديد', 'إعادة اختبار', 'لسه فيها مشكلة', 'اتحلت', 'متعذّر بسبب الصلاحيات'];
+function statusSlug(v) {
+  if (v === 'اتحلت') return 'done';
+  if (v === 'جديد') return 'open';
+  if (v === 'إعادة اختبار') return 'review';
+  if (v === 'لسه فيها مشكلة') return 'broken';
+  if (v === 'متعذّر بسبب الصلاحيات') return 'blocked';
+  return 'open';
+}
 function paintItemsTable(host, rows) {
   const head = '<thead><tr><th>#</th><th>' + (LANG === 'en' ? 'Title' : 'العنوان') + '</th><th>' + (LANG === 'en' ? 'Kind' : 'النوع') + '</th>' +
     '<th>' + (LANG === 'en' ? 'Severity' : 'الخطورة') + '</th><th>' + (LANG === 'en' ? 'Status' : 'الحالة') + '</th>' +
@@ -3231,7 +3243,7 @@ function paintItemsTable(host, rows) {
       '<td class="c-title"><input class="cell-in" data-edit="title" value="' + esc(i.title) + '"></td>' +
       '<td class="c-kind">' + esc(enumLabel(i.kind)) + '</td>' +
       '<td><select class="cell-sel" data-edit="sev">' + SEVS.map(v => '<option value="' + v + '"' + (i.sev === v ? ' selected' : '') + '>' + enumLabel(v) + '</option>').join('') + '</select></td>' +
-      '<td><select class="cell-sel" data-edit="status">' + STSS.map(v => '<option value="' + v + '"' + (i.status === v ? ' selected' : '') + '>' + enumLabel(v) + '</option>').join('') + '</select></td>' +
+      '<td><select class="cell-sel st-p-' + statusSlug(i.status) + '" data-edit="status">' + STSS.map(v => '<option value="' + v + '"' + (i.status === v ? ' selected' : '') + '>' + enumLabel(v) + '</option>').join('') + '</select></td>' +
       '<td><input class="cell-in c-date' + (i.due_at ? '' : ' empty') + '" type="date" data-edit="due_at" value="' + esc(i.due_at || '') + '"></td>' +
       '<td class="c-tags">' + ((i.tags || []).map(t => '<span class="tag">#' + esc(t) + '</span>').join('') || '—') + '</td>' +
     '</tr>').join('');
@@ -3313,7 +3325,9 @@ function paintItem(id) {
     '<div id="checkHost"></div>' +
     '<div class="retest-row"><button class="btn sm ok" data-set="اتحلت">' + (LANG === 'en' ? 'Resolved' : 'اتحلت') + '</button><button class="btn sm bad" data-set="لسه فيها مشكلة">' + (LANG === 'en' ? 'Still broken' : 'لسه فيها مشكلة') + '</button><button class="btn sm ghost" data-set="إعادة اختبار">' + (LANG === 'en' ? 'Retest' : 'إعادة اختبار') + '</button></div>' +
     (factsHTML(i) ? '<h4 class="sec-h">' + (LANG === 'en' ? 'Report details' : 'بيانات البلاغ') + '</h4><dl class="facts">' + factsHTML(i) + '</dl>' : '') +
-    (i.img ? '<a class="shot" href="' + esc(i.img) + '" target="_blank" rel="noopener"><img src="' + esc(i.img) + '" alt="" loading="lazy"></a>' : '') +
+    /* a screenshot that 404s is hidden, not shown as a broken frame: the link is only
+       as good as the file behind it, and a dead frame reads as the item's fault */
+    (i.img ? '<a class="shot" href="' + esc(i.img) + '" target="_blank" rel="noopener"><img src="' + esc(i.img) + '" alt="" loading="lazy" onerror="this.closest(\'.shot\').hidden=true"></a>' : '') +
     '<h4 style="font-size:13.5px;margin:16px 0 8px">' + (LANG === 'en' ? 'Activity log' : 'السجل') + '</h4><div id="auditHost"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>' +
     '<div class="files-head"><h4 style="font-size:13.5px;margin:0">' + (LANG === 'en' ? 'Attachments' : 'المرفقات') + '</h4><label class="btn ghost sm" style="cursor:pointer">+ ضيف مرفق<input type="file" id="fileInput" multiple hidden></label></div>' +
     '<div id="filesHost" class="files-host"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>' +

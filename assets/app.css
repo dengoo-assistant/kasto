@@ -1725,3 +1725,13 @@ html[data-theme="dark"] .mp-h{color:#8E8BA3}
 .cal-cell.drop-ok{border-color:var(--brand,var(--accent,#6C5CE7));border-style:dashed;
   box-shadow:0 0 0 3px rgba(108,92,231,.16);background:var(--brand-soft,rgba(108,92,231,.07))}
 [data-theme="dark"] .cal-cell.drop-ok{background:rgba(108,92,231,.16);border-color:rgba(167,155,255,.7)}
+
+/* item status colours: the select tells the truth about what the row is */
+.cell-sel.st-p-done{color:#15803d;font-weight:600}
+.cell-sel.st-p-broken{color:#b91c1c;font-weight:600}
+.cell-sel.st-p-review{color:#5b4bd6;font-weight:600}
+.cell-sel.st-p-blocked{color:#b45309;font-weight:600;background:rgba(180,83,9,.08);border-color:rgba(180,83,9,.35)}
+[data-theme="dark"] .cell-sel.st-p-done{color:#4ade80}
+[data-theme="dark"] .cell-sel.st-p-broken{color:#f87171}
+[data-theme="dark"] .cell-sel.st-p-review{color:#a79bff}
+[data-theme="dark"] .cell-sel.st-p-blocked{color:#fbbf24;background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.4)}
