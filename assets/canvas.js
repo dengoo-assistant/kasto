@@ -534,7 +534,18 @@ const CANVAS = {
     const m = margin || 28;
     const W = this.wrap.clientWidth, H = this.wrap.clientHeight;
     if (this.isFlow()) { this.animateTo(1, { x: 0, y: 0 }); this.wrap.scrollIntoView({ block: 'start' }); return; }
-    const raw = Math.min((W - m * 2) / Math.max(1, b.w), (H - m * 2) / Math.max(1, b.h));
+    // the header and the tab strip sit over the top of the canvas on a phone: fit inside what is
+    // actually visible, or the first row opens half hidden behind the tabs
+    let topInset = 0;
+    try {
+      const tabs = document.querySelector('.proj-tabs');
+      if (tabs) {
+        const wr = this.wrap.getBoundingClientRect(), tr = tabs.getBoundingClientRect();
+        topInset = Math.max(0, Math.min(H * 0.45, tr.bottom - wr.top));
+      }
+    } catch { }
+    const availH = Math.max(120, H - topInset);
+    const raw = Math.min((W - m * 2) / Math.max(1, b.w), (availH - m * 2) / Math.max(1, b.h));
     // never magnify past 100%: a two-card board should not blow up
     const fitZ = Math.min(1, raw);
     // a fitted board that shrinks the cards below reading size is not fitted, it is unreadable:
@@ -544,11 +555,11 @@ const CANVAS = {
     let x, y;
     if (fitZ >= READ_MIN) {
       x = (W - b.w * z) / 2 - b.x1 * z;
-      y = (H - b.h * z) / 2 - b.y1 * z;
+      y = topInset + (availH - b.h * z) / 2 - b.y1 * z;
     } else {
       // too big to fit at a readable size: anchor the top-right corner (RTL start) and let it pan
       x = (W - m) - (b.x1 + b.w) * z;
-      y = m - b.y1 * z;
+      y = topInset + m - b.y1 * z;
     }
     this.animateTo(z, { x: Math.round(x), y: Math.round(y) });
   },
