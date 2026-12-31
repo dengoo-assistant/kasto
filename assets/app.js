@@ -773,6 +773,22 @@ function taskRow(t) {
   return d;
 }
 
+/* the tasks tab list uses the same row shape as the project list, so the two read as one product */
+function taskListRow(t) {
+  const a = t.assignee;
+  const r = el('div', 'lv-row');
+  r.onclick = () => openTask(t.id);
+  r.style.cursor = 'pointer';
+  const late = t.due_at && t.status !== 'done' && new Date(t.due_at) < new Date();
+  const due = typeof dueLabel === 'function' ? dueLabel(t.due_at, t.status)
+    : (t.due_at ? new Date(t.due_at).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-EG') : '—');
+  r.innerHTML = '<span class="lv-t">' + esc(t.title) + '</span>' +
+    '<span class="lv-a">' + (a ? '<span class="avatar xs ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' + esc(a.display_name) : '<span class="muted">مش متكلّف</span>') + '</span>' +
+    '<span class="lv-s"><span class="st st-' + esc(t.status) + '">' + statusLabel(t.status) + '</span></span>' +
+    '<span class="lv-d' + (late ? ' late' : '') + '">' + esc(due) + '</span>';
+  return r;
+}
+
 /* ---------- tasks: board with drag ---------- */
 const TV = { mode: 'list' };
 try { TV.mode = localStorage.getItem('kasto.tasksview') || 'list'; } catch { }
@@ -1078,9 +1094,15 @@ function renderTasksTab(v) {
     if (TV.mode === 'board') return renderBoard(host);
     if (TV.mode === 'calendar' && typeof renderAltView === 'function') { host.append(renderAltView('calendar')); return; }
     if (TV.mode === 'timeline') return renderTimeline(host);
-    const list = el('div', 'list');
-    if (!S.tasks.length) list.innerHTML = '<div class="empty"><h3>مفيش تاسكات</h3><p>اعمل أول تاسك وكلّفه لبشري أو لوكيل.</p></div>';
-    S.tasks.forEach(t => { const r = taskRow(t); r.dataset.drag = t.id; list.append(r); });
+    const list = el('div', 'lv');
+    if (!S.tasks.length) {
+      list.classList.remove('lv');
+      list.innerHTML = '<div class="empty"><h3>مفيش تاسكات</h3><p>اعمل أول تاسك وكلّفه لبشري أو لوكيل.</p></div>';
+      host.append(list);
+      return;
+    }
+    list.innerHTML = '<div class="lv-row lv-head"><span>المهمة</span><span>المسؤول</span><span>الحالة</span><span>الاستحقاق</span></div>';
+    S.tasks.forEach(t => { const r = taskListRow(t); r.dataset.drag = t.id; list.append(r); });
     host.append(list);
     wireReorder(list, (from, to) => reorderList(S.tasks, from, to, '/rest/v1/tasks?id=eq.').then(ok => { if (ok) { toast('الترتيب اتحفظ'); paint(); } }));
   };
