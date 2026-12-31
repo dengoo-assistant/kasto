@@ -536,9 +536,20 @@ const CANVAS = {
     if (this.isFlow()) { this.animateTo(1, { x: 0, y: 0 }); this.wrap.scrollIntoView({ block: 'start' }); return; }
     const raw = Math.min((W - m * 2) / Math.max(1, b.w), (H - m * 2) / Math.max(1, b.h));
     // never magnify past 100%: a two-card board should not blow up
-    const z = Math.round(Math.max(ZMIN, Math.min(1, raw)) * 100) / 100;
-    const x = (W - b.w * z) / 2 - b.x1 * z;
-    const y = (H - b.h * z) / 2 - b.y1 * z;
+    const fitZ = Math.min(1, raw);
+    // a fitted board that shrinks the cards below reading size is not fitted, it is unreadable:
+    // keep a readable floor and open on the first cards instead
+    const READ_MIN = 0.55;
+    const z = Math.round(Math.max(ZMIN, Math.min(1, Math.max(fitZ, READ_MIN))) * 100) / 100;
+    let x, y;
+    if (fitZ >= READ_MIN) {
+      x = (W - b.w * z) / 2 - b.x1 * z;
+      y = (H - b.h * z) / 2 - b.y1 * z;
+    } else {
+      // too big to fit at a readable size: anchor the top-right corner (RTL start) and let it pan
+      x = (W - m) - (b.x1 + b.w) * z;
+      y = m - b.y1 * z;
+    }
     this.animateTo(z, { x: Math.round(x), y: Math.round(y) });
   },
 

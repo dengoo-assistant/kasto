@@ -1403,3 +1403,11 @@ html[data-theme="dark"] .td-hrestore{background:rgba(108,92,231,.16)}
   .cal-chip.st-blocked{background:#dc2626}
   .cal-more{font-size:9px}
 }
+
+/* the items table on a phone: keep it scrollable instead of clipping columns */
+@media(max-width:560px){
+  .itable-wrap{max-width:100%;overflow-x:auto;border-radius:10px}
+  .itable .c-title{min-width:170px}
+  .itable th,.itable td{padding:7px 7px}
+  .sheet-fab{background:var(--panel);border:1px solid rgba(255,255,255,.14)}
+}
