@@ -44,6 +44,7 @@ async function afterWrite() {
 const CMDK = { root: null, items: [], i: 0 };
 
 const CMD_ICON = {
+  search: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>',
   plus: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>',
   agent: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><path d="m12 3 2.6 5.6L21 11l-5.4 2.4L13 19l-2.6-5.6L5 11l5.4-2.4z"/></svg>',
   task: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 12l3 3 7-7"/></svg>',
@@ -145,7 +146,7 @@ function cmdkRender() {
   if (CMDK.i >= CMDK.items.length) CMDK.i = 0;
   const list = CMDK.root.querySelector('.ck-list');
   if (!CMDK.items.length) {
-    list.innerHTML = '<div class="ck-empty"><div class="ck-empty-ic">' + CMD_ICON.cmd + '</div><b>مفيش نتايج</b><span>جرّب اسم وكيل، مهمة، أو مشروع.</span></div>';
+    list.innerHTML = '<div class="ck-empty"><div class="ck-empty-ic">' + CMD_ICON.search + '</div><b>مفيش نتايج</b><span>جرّب اسم وكيل، مهمة، أو مشروع.</span></div>';
     return;
   }
   let n = 0;
@@ -203,7 +204,7 @@ function openCmdk(prefill) {
   const root = el('div', 'ck-wrap');
   root.innerHTML = '<div class="ck-scrim"></div>' +
     '<div class="ck" role="dialog" aria-label="لوحة الأوامر">' +
-    '<div class="ck-top"><span class="ck-mag">' + CMD_ICON.cmd + '</span>' +
+    '<div class="ck-top"><span class="ck-mag">' + CMD_ICON.search + '</span>' +
     '<input class="ck-in" type="text" autocomplete="off" placeholder="اكتب أمر أو اسم…" aria-label="أوامر وبحث">' +
     '<span class="kbd ck-esc">esc</span></div>' +
     '<div class="ck-list"></div>' +

@@ -20,6 +20,16 @@ function viewSwitch() {
 /* ---------- the alternate views ---------- */
 function projectTasks() { return (S.tasks || []).slice(); }
 
+function short(s, n) {
+  const t = String(s || '').replace(/\s+/g, ' ').trim();
+  if (t.length <= n) return t;
+  let cut = t.slice(0, n);
+  const sp = cut.lastIndexOf(' ');
+  if (sp > n * 0.5) cut = cut.slice(0, sp);
+  cut = cut.replace(/[\s([{«\-–—:،.]+$/, '');
+  return cut + '…';
+}
+
 function emptyView(title, sub) {
   const e = el('div', 'empty view-empty');
   e.innerHTML = '<h3>' + title + '</h3><p>' + sub + '</p>';
@@ -91,7 +101,8 @@ function renderAltView(mode) {
     }
   });
   const cal = el('div', 'cal');
-  cal.innerHTML = '<div class="cal-h">' + first.toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' }) + '</div>';
+  const monthName = first.toLocaleDateString('ar-EG', { month: 'long' });
+  cal.innerHTML = '<div class="cal-h">' + monthName + ' ' + String(y).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[+d]) + '</div>';
   const grid = el('div', 'cal-grid');
   ['أحد', 'اتنين', 'تلات', 'أربع', 'خميس', 'جمعة', 'سبت'].forEach(d => grid.append(el('div', 'cal-dow', d)));
   for (let i = 0; i < startDow; i++) grid.append(el('div', 'cal-cell is-empty'));
@@ -99,7 +110,7 @@ function renderAltView(mode) {
     const cell = el('div', 'cal-cell' + (d === now.getDate() ? ' is-today' : ''));
     const items = byDay.get(d) || [];
     cell.innerHTML = '<span class="cal-n">' + d + '</span>' + items.slice(0, 3).map(t =>
-      '<span class="cal-chip st-' + esc(t.status) + '" title="' + esc(t.title) + '">' + esc(t.title) + '</span>').join('') +
+      '<span class="cal-chip st-' + esc(t.status) + '" title="' + esc(t.title) + '">' + esc(short(t.title, 20)) + '</span>').join('') +
       (items.length > 3 ? '<span class="cal-more">+' + (items.length - 3) + '</span>' : '');
     grid.append(cell);
   }
@@ -120,17 +131,31 @@ async function renderActivityDiff(host) {
   const host2 = host;
   if (!rows.length) { host2.innerHTML = '<div class="empty"><h3>مفيش نشاط لسه</h3><p>أول تغيير على أي مهمة هيظهر هنا بالتفصيل.</p></div>'; return; }
   const filter = host2.dataset.filter || 'all';
+  // walk the events oldest first so every status change knows what it came from
+  const chain = new Map();
+  const ordered = rows.slice().reverse();
+  const fromOf = new Map();
+  ordered.forEach(r => {
+    if (r.type !== 'status') return;
+    const p = r.payload || {};
+    const prev = chain.get(r.task_id) || 'open';
+    fromOf.set(r.id, prev);
+    chain.set(r.task_id, p.status);
+  });
   const items = rows.map(r => {
     const who = people.get(r.actor_id);
     const t = tasks.get(r.task_id);
     const p = r.payload || {};
     let text = '';
     if (r.type === 'comment') text = p.body || '';
-    else if (r.type === 'status') text = 'الحالة بقت «' + statusLabel(p.status) + '»' + (p.note ? ' — ' + p.note : '');
+    else if (r.type === 'status') {
+      const from = fromOf.get(r.id) || 'open';
+      text = statusLabel(from) + ' ← ' + statusLabel(p.status) + (p.note ? ' — ' + p.note : '');
+    }
     else if (r.type === 'acked') text = 'أكّد استلام التاسك';
     else if (r.type === 'notified') text = 'اتبعت للوكيل';
-    else if (r.type === 'approved') text = 'اتقبلت من مراجعة' + (p.note ? ' — ' + p.note : '');
-    else if (r.type === 'rejected') text = 'اترفضت' + (p.note ? ' — ' + p.note : '');
+    else if (r.type === 'approved') text = statusLabel(p.from || 'review') + ' ← ' + statusLabel('done') + ' (موافقة)' + (p.note ? ' — ' + p.note : '');
+    else if (r.type === 'rejected') text = statusLabel(p.from || 'review') + ' ← ' + statusLabel('in_progress') + ' (رفض)' + (p.note ? ' — ' + p.note : '');
     else text = r.type;
     const assignee = t && t.assignee;
     const isAgent = who ? who.kind === 'agent' : !!(assignee && assignee.kind === 'agent');
