@@ -396,3 +396,5 @@ pre{background:#F7F5FF;border:1px solid var(--line);border-radius:10px;padding:1
   .btn.invite{min-width:44px}
   .live-close{width:44px;height:44px;font-size:20px}
 }
+
+.canvas-wrap.flow .composer-fixed{border-radius:var(--r-l);box-shadow:var(--sh-3);border-color:var(--line)}
