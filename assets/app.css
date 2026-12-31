@@ -682,3 +682,22 @@ html[data-theme="dark"] .abar{background:rgba(255,255,255,.08)}
 .td-comment b{font-size:12.5px}
 .td-cbody{font-size:13px;line-height:1.65;margin-top:3px}
 html[data-theme="dark"] .td-status .seg{background:var(--surface-2)}
+
+/* public read-only view */
+.pub-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+.pub-tag{display:inline-block;font-size:11px;font-weight:700;color:var(--agent);background:rgba(108,92,231,.1);border-radius:999px;padding:3px 10px;margin-bottom:8px}
+.pub-head h1{font-size:22px;margin-bottom:4px}
+.pub-stats{display:flex;gap:18px}
+.pub-stats span{display:flex;flex-direction:column;font-size:11.5px;color:var(--ink-3)}
+.pub-stats b{font-size:18px;color:var(--ink)}
+.pub-list{display:flex;flex-direction:column;gap:8px}
+.pub-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.pub-num{font-size:12px;color:var(--ink-3);min-width:22px}
+.pub-row b{font-size:13.5px}
+.pub-foot{margin-top:22px;font-size:12px;color:var(--ink-3)}
+.public-view .boot{display:none!important}
+.public-view .topbar,.public-view .side,.public-view .live,.public-view #nav{display:none}
+.public-view .shell{grid-template-columns:1fr}
+.public-view .main{grid-template-rows:1fr}
+.public-view .pad{max-width:1000px;margin:0 auto;padding:26px 22px 40px}
+.public-view .view{overflow:auto}

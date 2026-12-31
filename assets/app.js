@@ -601,7 +601,24 @@ function renderSettings(v) {
     '<div style="flex:1"><div style="font-weight:600">' + esc(S.me && S.me.display_name) + '</div><div class="muted" style="font-size:12.5px">' + esc(S.me && S.me.email) + '</div></div>' +
     '<span class="badge info">' + (S.me && S.me.kind === 'agent' ? 'وكيل' : 'بشري') + '</span></div>' +
     '<div class="actions" style="justify-content:flex-start"><button class="btn" id="logoutBtn">تسجيل خروج</button></div>';
-  wrap.append(c); v.append(wrap);
+  wrap.append(c);
+  if (S.project) {
+    const sh = el('div', 'card'); sh.style.marginTop = '14px';
+    const link = S.project.share_token ? (location.origin + location.pathname + '#/view/' + S.project.share_token) : '';
+    sh.innerHTML = '<div class="spread" style="margin-bottom:8px"><div><b style="font-size:14px">لينك عرض للضيف</b><div class="muted" style="font-size:12.5px">قراءة فقط — بدون تسجيل دخول وبدون أي تعديل.</div></div></div>' +
+      (link ? '<pre>' + esc(link) + '</pre><div class="actions" style="justify-content:flex-start"><button class="btn sm" id="shareCopy">نسخ</button><button class="btn ghost sm" id="shareNew">جدّد اللينك</button><button class="btn ghost sm danger" id="shareOff">وقّفه</button></div>'
+        : '<div class="actions" style="justify-content:flex-start"><button class="btn primary sm" id="shareOn">اعمل لينك</button></div>');
+    wrap.append(sh);
+    const setTok = async (t) => {
+      await api('/rest/v1/projects?id=eq.' + S.project.id, { method: 'PATCH', body: JSON.stringify({ share_token: t }) });
+      S.project.share_token = t; render();
+    };
+    const on = $('#shareOn'); if (on) on.onclick = () => setTok(crypto.randomUUID().replace(/-/g, '').slice(0, 24));
+    const cp = $('#shareCopy'); if (cp) cp.onclick = () => { navigator.clipboard.writeText(link); toast('اتنسخ'); };
+    const nw = $('#shareNew'); if (nw) nw.onclick = () => setTok(crypto.randomUUID().replace(/-/g, '').slice(0, 24));
+    const off = $('#shareOff'); if (off) off.onclick = () => setTok(null);
+  }
+  v.append(wrap);
   $('#logoutBtn').onclick = () => { stopRealtime(); saveSession(null); location.hash = ''; showAuth(); };
 }
 
@@ -1423,12 +1440,49 @@ function renderJoinState(v) {
 }
 
 /* ---------- router ---------- */
+/* ---------- public read-only view ---------- */
+async function renderPublicView(token) {
+  document.body.classList.add('public-view');
+  const app = $('#app'), auth = $('#auth'), boot = $('#boot');
+  if (auth) auth.hidden = true;
+  if (boot) { boot.hidden = true; boot.style.display = 'none'; }
+  app.hidden = false;
+  const view = $('#view');
+  if (!view) return;
+  view.innerHTML = '<div class="pad"><div class="muted">بيتحمّل…</div></div>';
+  let data = null;
+  try {
+    const r = await fetch(CFG.url + '/rest/v1/rpc/public_project', {
+      method: 'POST',
+      headers: { apikey: CFG.anon, 'content-type': 'application/json' },
+      body: JSON.stringify({ p_token: token })
+    });
+    data = await r.json();
+  } catch { data = null; }
+  if (!data || !data.project) {
+    view.innerHTML = '<div class="pad"><div class="empty"><h3>اللينك مش شغال</h3><p>يمكن صاحبه وقفه أو اللينك غلط.</p></div></div>';
+    return;
+  }
+  const items = data.items || [];
+  const done = items.filter(i => i.status === 'اتحلت').length;
+  view.innerHTML = '<div class="pad"><div class="pub-head"><div><div class="pub-tag">عرض للقراءة فقط</div><h1>' + esc(data.project.name) + '</h1>' +
+    '<div class="muted">' + esc(data.project.brief || '') + '</div></div>' +
+    '<div class="pub-stats"><span><b>' + items.length + '</b>بند</span><span><b>' + done + '</b>اتحل</span><span><b>' + (items.length - done) + '</b>مفتوح</span></div></div>' +
+    '<div class="pub-list">' + (items.length ? items.map(i =>
+      '<div class="pub-row"><span class="pub-num">' + esc(i.num || '—') + '</span><div><b>' + esc(i.title) + '</b>' +
+      '<div class="muted" style="font-size:12px">' + esc(i.kind || '') + (i.sev ? ' · ' + esc(i.sev) : '') + (i.status ? ' · ' + esc(i.status) : '') + '</div></div>' +
+      '<span class="badge ' + (i.status === 'اتحلت' ? 'ok' : i.sev === 'عالي' ? 'bad' : 'info') + '">' + esc(i.status || '') + '</span></div>').join('')
+      : '<div class="empty"><h3>مفيش بنود</h3><p>المشروع فاضي.</p></div>') + '</div>' +
+    '<div class="pub-foot">اتعرض من Kasto — <a href="' + location.pathname + '">افتح التطبيق</a></div></div>';
+}
+
 async function route() {
   const h = location.hash || '#/';
   const qs = h.split('?')[1] || '';
   const qp = new URLSearchParams(qs);
   const head = h.split('?')[0].replace(/^#\/?/, '').split('/').filter(Boolean);
   if (head[0] === 'join' && head[1]) return joinFlow(head[1]);
+  if (head[0] === 'view' && head[1]) return renderPublicView(head[1]);
   if (!S.session) return showAuth();
   const parts = head;
   if (parts[0] === 'p' && parts[1]) {

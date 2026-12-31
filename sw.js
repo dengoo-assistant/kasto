@@ -1,6 +1,6 @@
 /* Kasto service worker — offline shell for the app, never caches API calls. */
 const CACHE = 'kasto-v1';
-const SHELL = ['./', './index.html', './assets/app.css?v=60', './assets/app.js?v=60', './assets/canvas.js?v=60', './manifest.json'];
+const SHELL = ['./', './index.html', './assets/app.css?v=65', './assets/app.js?v=65', './assets/canvas.js?v=65', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {}));
