@@ -489,3 +489,54 @@ pre{background:#F7F5FF;border:1px solid var(--line);border-radius:10px;padding:1
 /* ---------- item viewers ---------- */
 .viewers{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:600;color:var(--agent);background:rgba(108,92,231,.10);border-radius:999px;padding:4px 9px}
 .viewers .dot.ok{width:6px;height:6px;background:#1FB57A}
+
+/* ================= dark theme ================= */
+html[data-theme="dark"]{
+  --ink:#F2F0FA; --ink-2:#D7D4E5; --muted:#A29FB5; --dim:#7D7A91; --secondary-text:#A29FB5;
+  --line:#272437; --line-2:#1C1A26; --bg:#0B0A10; --surface:#15131D; --card:#15131D;
+  --brand-soft:#221F33; --brand-ink:#B7ACFF;
+  --sticky-pink:#3A2320; --sticky-lav:#262040; --sticky-cream:#37301F; --sticky-mint:#1E3129;
+  --sh-1:0 1px 2px rgba(0,0,0,.5); --sh-2:0 10px 26px rgba(0,0,0,.55); --sh-3:0 24px 60px rgba(0,0,0,.65);
+  color-scheme:dark;
+}
+html[data-theme="dark"] body{background:var(--bg);color:var(--ink)}
+html[data-theme="dark"] .main,html[data-theme="dark"] .view,html[data-theme="dark"] .proj-head,html[data-theme="dark"] .auth-panel{background:var(--bg)}
+html[data-theme="dark"] .card,html[data-theme="dark"] .item-card,html[data-theme="dark"] .note,html[data-theme="dark"] .proj-card,
+html[data-theme="dark"] .statsbar,html[data-theme="dark"] .join-card,html[data-theme="dark"] .thread-sheet,html[data-theme="dark"] .notif-pop,
+html[data-theme="dark"] .mention-picker,html[data-theme="dark"] .modal,html[data-theme="dark"] .slide,html[data-theme="dark"] .toolbar,
+html[data-theme="dark"] .card-abs.white,html[data-theme="dark"] .taskcard,html[data-theme="dark"] .imgcard{background:var(--surface);border-color:var(--line)}
+html[data-theme="dark"] .btn,html[data-theme="dark"] .pill,html[data-theme="dark"] input,html[data-theme="dark"] textarea,html[data-theme="dark"] select,
+html[data-theme="dark"] .fchip,html[data-theme="dark"] .seg,html[data-theme="dark"] .tabs-switch .tab.on{background:var(--surface);color:var(--ink);border-color:var(--line)}
+html[data-theme="dark"] .btn:hover,html[data-theme="dark"] .np-row:hover,html[data-theme="dark"] .toolbar button:hover{background:var(--line-2)}
+html[data-theme="dark"] .btn.ghost:hover{background:var(--line-2);color:var(--ink)}
+html[data-theme="dark"] .seg.on{background:var(--agent);border-color:var(--agent);color:#fff}
+html[data-theme="dark"] pre{background:#1B1926;border-color:var(--line);color:#E6E3F2}
+html[data-theme="dark"] .np-row.unread{background:#1D1A2A}
+html[data-theme="dark"] .fchip.on{background:rgba(108,92,231,.22);border-color:#3B3363;color:#C9BFFF}
+html[data-theme="dark"] .canvas-wrap{background:#0E0D14}
+html[data-theme="dark"] .canvas-wrap::before{opacity:.5}
+html[data-theme="dark"] .card-abs .cn-body{color:#1A1720}
+html[data-theme="dark"] .note-b,html[data-theme="dark"] .reply-b,html[data-theme="dark"] .ts-note{color:var(--ink)}
+html[data-theme="dark"] .badge{background:var(--line-2);color:var(--ink-2)}
+html[data-theme="dark"] .badge.info{background:rgba(108,92,231,.22);color:#C9BFFF}
+html[data-theme="dark"] .badge.ok{background:rgba(34,197,94,.18);color:#7FE3A6}
+html[data-theme="dark"] .badge.bad,html[data-theme="dark"] .badge.warn{background:rgba(255,107,74,.18);color:#FFB39F}
+html[data-theme="dark"] .retest-row .btn.ok{background:rgba(34,197,94,.16);color:#8FE9B4;border-color:#2A5B41}
+html[data-theme="dark"] .retest-row .btn.bad{background:rgba(255,107,74,.16);color:#FFB39F;border-color:#5E3126}
+html[data-theme="dark"] .invite-banner{background:#221F33;border-color:#3B3363}
+html[data-theme="dark"] .sb-prog{background:#221F33}
+
+/* dark: readable sticky notes */
+html[data-theme="dark"]{--sticky-pink:#432724;--sticky-lav:#2C2650;--sticky-cream:#41381F;--sticky-mint:#1F3A2C}
+html[data-theme="dark"] .card-abs{color:#EFEDF8}
+html[data-theme="dark"] .card-abs .cn-body{color:#EFEDF8}
+html[data-theme="dark"] .card-abs .cn-head,html[data-theme="dark"] .card-abs .cn-foot,html[data-theme="dark"] .card-abs .t-sub{color:#CFC9E4}
+html[data-theme="dark"] .card-abs .check span{color:#D9D5E8}
+html[data-theme="dark"] .card-abs .cn-foot .badge{background:rgba(255,255,255,.10);color:#E9E6F6}
+html[data-theme="dark"] .cn-ai{background:linear-gradient(135deg,#2B2450,#1F2A45);border-color:#3B3363;color:#EFEDF8}
+html[data-theme="dark"] .cn-ai .cn-body{color:#EFEDF8}
+html[data-theme="dark"] .cn-ai .cn-head,html[data-theme="dark"] .cn-ai .cn-foot{color:#CFC9E4}
+html[data-theme="dark"] .ai-tag{background:rgba(108,92,231,.35);color:#DCD5FF}
+html[data-theme="dark"] .btn.primary{background:var(--agent);border-color:var(--agent);color:#fff}
+html[data-theme="dark"] .btn.invite{background:var(--agent);color:#fff;border-color:var(--agent)}
+html[data-theme="dark"] .btn.ghost{background:transparent;border-color:var(--line);color:var(--ink-2)}

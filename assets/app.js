@@ -962,7 +962,9 @@ async function route() {
 /* ---------- boot ---------- */
 (function boot() {
   const fromHash = sessionFromHash();
-  const wantRoute = new URLSearchParams(location.search).get('r');
+  const bootParams = new URLSearchParams(location.search);
+  const wantRoute = bootParams.get('r');
+  const wantTheme = bootParams.get('theme');
   if (wantRoute) { history.replaceState(null, '', location.pathname + '#' + (wantRoute.startsWith('/') ? wantRoute : '/' + wantRoute)); }
   if (fromHash) saveSession(fromHash);
   const saved = localStorage.getItem('kasto.s');
@@ -1017,6 +1019,20 @@ async function route() {
   if (magicBtn) magicBtn.onclick = (e) => { e.preventDefault(); modalMagic(); };
   $('#inviteBtn').onclick = modalInvite;
   $('#whoBtn').onclick = () => { S.view = 'settings'; render(); };
+  const themeBtn = $('#themeBtn');
+  const applyTheme = (t) => {
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem('kasto.theme', t); } catch { }
+    if (themeBtn) themeBtn.setAttribute('aria-pressed', t === 'dark' ? 'true' : 'false');
+  };
+  try {
+    const savedTheme = wantTheme || localStorage.getItem('kasto.theme');
+    if (savedTheme) { document.documentElement.setAttribute('data-theme', savedTheme); if (wantTheme) localStorage.setItem('kasto.theme', wantTheme); }
+  } catch { }
+  if (themeBtn) themeBtn.onclick = () => {
+    const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+    applyTheme(cur);
+  };
   $('#bellBtn').onclick = () => toggleNotifPop();
   document.addEventListener('click', (e) => {
     const pop = $('#notifPop');

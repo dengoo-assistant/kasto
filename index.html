@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/app.css?v=33">
+<link rel="stylesheet" href="assets/app.css?v=38">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="assets/icon-192.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg fill='none' stroke='%230B0D10' stroke-width='18' stroke-linecap='round'%3E%3Cpath d='M50 50 C35 25 12 25 12 50 C12 75 35 75 50 50 C65 25 88 25 88 50 C88 75 65 75 50 50'/%3E%3Cpath d='M50 50 C65 25 88 25 88 50 C88 75 65 75 50 50'/%3E%3C/g%3E%3C/svg%3E">
@@ -107,6 +107,9 @@
       <div class="top-right">
         <div class="facepile" id="facepile"></div>
         <span class="more" id="faceMore" hidden></span>
+        <button class="icobtn" id="themeBtn" aria-label="الوضع الليلي" title="الوضع الليلي">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>
+        </button>
         <button class="icobtn bell" id="bellBtn" aria-label="الإشعارات">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9a6 6 0 1 1 12 0c0 4 1.5 5.5 1.5 5.5H4.5S6 13 6 9z"/><path d="M10 18.5a2 2 0 0 0 4 0"/></svg>
         </button>
@@ -127,8 +130,8 @@
 <div class="toasts" id="toasts"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=33"></script>
-<script src="assets/canvas.js?v=33"></script>
+<script src="assets/app.js?v=38"></script>
+<script src="assets/canvas.js?v=38"></script>
 <script>if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
 </body>
 </html>
