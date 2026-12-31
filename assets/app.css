@@ -1239,7 +1239,7 @@ html[data-theme="dark"] #view{background:var(--bg)}
 .view-switch button{border:0;background:transparent;font:inherit;font-size:12px;font-weight:600;color:#6b6580;padding:5px 11px;border-radius:9px;cursor:pointer;white-space:nowrap}
 .view-switch button:hover{background:#F6F4FB;color:#2a2440}
 .view-switch button.on{background:#171426;color:#fff}
-.view-switch.in-canvas{position:absolute;top:auto;bottom:18px;inset-inline-start:18px;transform:none;z-index:7}
+.view-switch.in-canvas.legacy{position:absolute;top:auto;bottom:18px;inset-inline-start:18px;transform:none;z-index:7}
 .alt-pane{padding:16px 18px 26px;min-width:0}
 .alt-pane .view-switch{margin-bottom:14px}
 .proj-body.alt{grid-template-columns:minmax(0,1fr) 316px}
@@ -1599,3 +1599,7 @@ html[data-theme="dark"] .vs-chip{background:rgba(255,255,255,.07);border-color:r
 .td-timer-v.on{color:#0e7a5f}
 .td-timer .btn{margin-inline-start:auto}
 html[data-theme="dark"] .td-timer{background:var(--surface-2)}
+
+/* the view switch sits in its own row above the board, never on top of a card */
+.view-switch.in-canvas{position:static;margin:10px auto 4px;width:max-content;max-width:calc(100% - 24px);
+  flex-wrap:wrap;justify-content:center;box-shadow:0 1px 2px rgba(20,16,40,.06)}
