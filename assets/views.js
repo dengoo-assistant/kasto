@@ -219,13 +219,15 @@ function renderAltView(mode) {
       const pct = Math.max(0, Math.min(100, ((at - min) / span) * 100));
       const late = t.due_at && t.status !== 'done' && at < Date.now();
       const row = el('div', 'tl-row' + (late ? ' late' : ''));
+      row.dataset.tid = t.id;
       row.innerHTML = '<span class="tl-lb" title="' + esc(t.title) + '">' + esc(t.title) + '</span>' +
-        '<span class="tl-track"><span class="tl-bar st-' + esc(t.status) + '" style="inset-inline-start:clamp(0px,calc(' + pct.toFixed(2) + '% - 28px),calc(100% - 58px))"></span></span>' +
+        '<span class="tl-track"><span class="tl-bar st-' + esc(t.status) + '" data-pct="' + pct.toFixed(4) + '" style="inset-inline-start:clamp(0px,calc(' + pct.toFixed(2) + '% - 28px),calc(100% - 58px))"></span></span>' +
         '<span class="tl-when">' + esc(dueLabel(t.due_at || t.created_at, t.status)) + '</span>';
       body.append(row);
     });
     lanes.append(body);
     host.append(lanes);
+    wireTimelineDrag(body, min, span);
     return host;
   }
 
@@ -326,6 +328,66 @@ function wireCalDrag(root, y, m) {
     try {
       await apiWrite('/rest/v1/tasks?id=eq.' + encodeURIComponent(d.t.id), { method: 'PATCH', body: JSON.stringify({ due_at: d.t.due_at }) });
       toast('اتنقلت لـ ' + day);
+    } catch (e) {
+      d.t.due_at = prev;
+      if (window.__repaintTasks) window.__repaintTasks();
+      toast('مقدرتش أنقلها: ' + e.message);
+    }
+  });
+}
+
+
+/* ---------- timeline: drag a bar sideways to move its due date ----------
+   The axis is right to left, so dragging left lands later. The date snaps to a whole day,
+   and the bar only stays moved when the server hands the row back. */
+let TL_DRAG = null;
+let TL_WIRED = false;
+
+function wireTimelineDrag(body, min, span) {
+  body.querySelectorAll('.tl-bar').forEach(bar => {
+    bar.style.cursor = 'grab';
+    bar.addEventListener('pointerdown', ev => {
+      const row = bar.closest('.tl-row');
+      const t = (S.tasks || []).find(x => x.id === row.dataset.tid);
+      const track = bar.parentElement;
+      if (!t || !track) return;
+      ev.preventDefault();
+      TL_DRAG = { t, bar, row, track, x0: ev.clientX, pct0: Number(bar.dataset.pct) || 0, moved: false, min, span };
+      try { bar.setPointerCapture(ev.pointerId); } catch { }
+      bar.classList.add('dragging');
+    });
+  });
+  if (TL_WIRED) return;
+  TL_WIRED = true;
+  const dayMs = 86400000;
+  document.addEventListener('pointermove', ev => {
+    if (!TL_DRAG) return;
+    const d = TL_DRAG;
+    const dx = ev.clientX - d.x0;
+    if (!d.moved && Math.abs(dx) > 4) d.moved = true;
+    if (!d.moved) return;
+    const w = d.track.getBoundingClientRect().width || 1;
+    const pct = Math.max(0, Math.min(100, d.pct0 - (dx / w) * 100));
+    d.bar.style.insetInlineStart = 'clamp(0px,calc(' + pct.toFixed(2) + '% - 28px),calc(100% - 58px))';
+    d.preview = pct;
+  });
+  document.addEventListener('pointerup', async () => {
+    const d = TL_DRAG; TL_DRAG = null;
+    if (!d) return;
+    d.bar.classList.remove('dragging');
+    if (!d.moved || d.preview == null) return;
+    const at = d.min + (d.preview / 100) * d.span;
+    const day = Math.round(at / dayMs) * dayMs;
+    const prev = d.t.due_at;
+    const oldT = new Date(prev || Date.now());
+    const next = new Date(day);
+    next.setHours(oldT.getHours(), oldT.getMinutes(), 0, 0);
+    if (prev && next.toDateString() === oldT.toDateString()) return;
+    d.t.due_at = next.toISOString();
+    if (window.__repaintTasks) window.__repaintTasks();
+    try {
+      await apiWrite('/rest/v1/tasks?id=eq.' + encodeURIComponent(d.t.id), { method: 'PATCH', body: JSON.stringify({ due_at: d.t.due_at }) });
+      toast('اتنقلت لـ ' + next.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' }));
     } catch (e) {
       d.t.due_at = prev;
       if (window.__repaintTasks) window.__repaintTasks();

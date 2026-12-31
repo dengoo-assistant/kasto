@@ -1735,3 +1735,7 @@ html[data-theme="dark"] .mp-h{color:#8E8BA3}
 [data-theme="dark"] .cell-sel.st-p-broken{color:#f87171}
 [data-theme="dark"] .cell-sel.st-p-review{color:#a79bff}
 [data-theme="dark"] .cell-sel.st-p-blocked{color:#fbbf24;background:rgba(251,191,36,.12);border-color:rgba(251,191,36,.4)}
+
+/* timeline drag: the bar lifts while it is held, and the axis reads as the target */
+.tl-bar.dragging{cursor:grabbing;box-shadow:0 10px 20px rgba(16,14,26,.25);filter:saturate(1.15)}
+.tl-bar{touch-action:none}

@@ -426,7 +426,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '249';
+const APP_V = '250';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -1819,7 +1819,7 @@ function renderTasksTab(v) {
     if (TV.mode === 'board') return renderBoard(host);
     if (TV.mode === 'today' && typeof renderAltView === 'function') { host.append(renderAltView('today')); return; }
     if (TV.mode === 'calendar' && typeof renderAltView === 'function') { host.append(renderAltView('calendar')); return; }
-    if (TV.mode === 'timeline') return renderTimeline(host);
+    if (TV.mode === 'timeline') { if (typeof renderAltView === 'function') { host.append(renderAltView('timeline')); return; } return renderTimeline(host); }
     const list = el('div', 'lv');
     if (!S.tasks.length) {
       list.classList.remove('lv');
