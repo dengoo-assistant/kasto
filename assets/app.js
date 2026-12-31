@@ -255,7 +255,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '99';
+const APP_V = '100';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -1345,7 +1345,6 @@ async function paintChecks(i) {
       await api('/rest/v1/item_checks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ done: val }) });
       const r = rows.find(x => x.id === id); if (r) r.done = val;
       paintChecks(i);
-  paintTags(i);
     } catch (e) { cb.checked = !val; toast('مش اتحفظ: ' + e.message); }
   });
   host.querySelectorAll('[data-ckdel]').forEach(b => b.onclick = async () => {
@@ -1395,6 +1394,7 @@ function paintItem(id) {
     '<form class="note-form" id="noteForm"><textarea id="noteText" rows="2" placeholder="اكتب نوت… (Ctrl+Enter يحفظ)"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">حفظ</button></form>';
   $('#backList').onclick = () => paintItemsList();
   paintChecks(i);
+  paintTags(i);
   paintCustomFields(i, $('#cfHost'));
   paintFiles(i.id, $('#filesHost'));
   paintEvents(i.id, $('#auditHost'));
