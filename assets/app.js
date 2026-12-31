@@ -6,7 +6,7 @@ const CFG = {
 const S = {
   session: null, me: null, projects: [], project: null,
   items: [], tasks: [], members: [], agents: [], notes: [], feed: [],
-  view: 'home', tab: 'canvas', counts: {}
+  view: 'home', tab: 'canvas', counts: {}, joinState: null
 };
 
 /* ---------- helpers ---------- */
@@ -139,7 +139,7 @@ function buildFeed() {
 }
 
 /* ---------- shell ---------- */
-function showAuth() { $('#boot').hidden = true; $('#auth').hidden = false; $('#app').hidden = true; }
+function showAuth() { $('#boot').hidden = true; $('#auth').hidden = false; $('#app').hidden = true; paintInviteBanner(); }
 function showApp() { $('#boot').hidden = true; $('#auth').hidden = true; $('#app').hidden = false; paintShell(); }
 
 function paintShell() {
@@ -171,6 +171,7 @@ function render() {
   if (S.view === 'team') return renderTeam(v);
   if (S.view === 'agents') return renderAgents(v);
   if (S.view === 'settings') return renderSettings(v);
+  if (S.view === 'join') return renderJoinState(v);
 }
 
 function renderProjectsHome(v) {
@@ -588,11 +589,75 @@ function modalProject() {
   };
 }
 
+/* ---------- invite join ---------- */
+function pendingInvite() { try { return localStorage.getItem('kasto.invite') || ''; } catch { return ''; } }
+function setPendingInvite(t) { try { if (t) localStorage.setItem('kasto.invite', t); else localStorage.removeItem('kasto.invite'); } catch { } }
+
+function inviteErrorText(code) {
+  return ({
+    invalid: 'اللينك ده مش صحيح — اتأكد إنك نسخته كامل.',
+    used: 'اللينك ده اتستخدم قبل كده. اطلب دعوة جديدة من مالك المشروع.',
+    expired: 'اللينك ده انتهت صلاحيته. اطلب دعوة جديدة.',
+    auth: 'محتاج تسجل دخول الأول عشان نضيفك.',
+    profile: 'في مشكلة في حسابك — اعمل دخول تاني وجرّب.'
+  })[code] || 'مش عرفنا نستخدم الدعوة. جرّب تاني أو اطلب دعوة جديدة.';
+}
+
+function paintInviteBanner() {
+  const b = $('#inviteBanner'); if (!b) return;
+  const t = pendingInvite();
+  b.hidden = !t;
+  if (t) b.innerHTML = '<b>معاك دعوة لمشروع على كاستو</b><span>سجّل دخول (أو اعمل حساب جديد) وهنضيفك على المشروع على طول.</span>';
+}
+
+async function joinFlow(token) {
+  if (token) setPendingInvite(token);
+  const t = pendingInvite();
+  if (!t) { S.view = 'projects'; location.hash = '#/projects'; return; }
+  if (!S.session) { showAuth(); paintInviteBanner(); return; }
+  S.view = 'join'; S.joinState = { loading: true }; showApp(); render();
+  try {
+    const r = await api('/rest/v1/rpc/redeem_invite', { method: 'POST', body: JSON.stringify({ p_token: t }) });
+    if (r && r.ok) {
+      setPendingInvite('');
+      S.joinState = { ok: true, name: r.name, slug: r.slug, role: r.role, already: !!r.already };
+      await loadProjects(); render();
+      setTimeout(() => { location.hash = '#/p/' + r.slug; }, 1100);
+      return;
+    }
+    S.joinState = { error: (r && r.error) || 'unknown' };
+    render();
+  } catch (e) {
+    S.joinState = { error: 'unknown', detail: e.message };
+    render();
+  }
+}
+
+function renderJoinState(v) {
+  const st = S.joinState || {};
+  const wrap = el('div', 'pad');
+  if (st.loading) {
+    wrap.innerHTML = '<div class="join-card"><div class="spinner" style="margin:0 auto 12px"></div><h2>بنجهّز الدعوة…</h2><p class="muted">ثانية واحدة.</p></div>';
+    v.append(wrap); return;
+  }
+  if (st.ok) {
+    wrap.innerHTML = '<div class="join-card ok"><div class="jc-ic">✓</div><h2>' + (st.already ? 'إنت عضو بالفعل' : 'اتضفت على المشروع') + '</h2>' +
+      '<p>«' + esc(st.name || '') + '» · ' + esc(roleLabel(st.role)) + '</p><p class="muted" style="margin-top:6px">بندخّلك على المشروع…</p></div>';
+    v.append(wrap); return;
+  }
+  wrap.innerHTML = '<div class="join-card bad"><div class="jc-ic">!</div><h2>الدعوة مشتغلتش</h2><p>' + esc(inviteErrorText(st.error)) + '</p>' +
+    '<div class="row" style="justify-content:center;margin-top:16px"><button class="btn primary" id="jHome">روح للرئيسية</button></div></div>';
+  v.append(wrap);
+  const b = $('#jHome'); if (b) b.onclick = () => { setPendingInvite(''); S.view = 'projects'; location.hash = '#/projects'; };
+}
+
 /* ---------- router ---------- */
 async function route() {
   const h = location.hash || '#/';
+  const head = h.replace(/^#\/?/, '').split('/').filter(Boolean);
+  if (head[0] === 'join' && head[1]) return joinFlow(head[1]);
   if (!S.session) return showAuth();
-  const parts = h.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const parts = head;
   if (parts[0] === 'p' && parts[1]) {
     const slug = parts[1];
     const tab = ['canvas', 'tasks', 'activity', 'members'].includes(parts[2]) ? parts[2] : 'canvas';
@@ -633,7 +698,7 @@ async function route() {
     try {
       if (up) await signUp($('#fEmail').value.trim(), $('#fPass').value, $('#fName').value.trim());
       else await signIn($('#fEmail').value.trim(), $('#fPass').value);
-      await route();
+      if (pendingInvite()) await joinFlow(); else await route();
     } catch (err) {
       $('#authErr').textContent = err.message; $('#authErr').hidden = false;
     } finally { btn.disabled = false; }
@@ -698,7 +763,7 @@ async function route() {
   }
 
   (async () => {
-    if (!S.session) return showAuth();
+    if (!S.session) { await route(); return; }
     try { await loadMe(); await route(); } catch { saveSession(null); showAuth(); }
   })();
 })();
