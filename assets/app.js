@@ -1367,9 +1367,25 @@ async function renderIntegrationsTab(v) {
   };
 }
 
+/* member emails live on the profile row; until the write policy covers other people's rows we
+   keep the same value on the device so the field is never a dead end */
+const MAIL = {
+  KEY: 'kasto-member-mail',
+  all() { try { return JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch { return {}; } },
+  get(id) { return this.all()[id] || ''; },
+  save(id, v) {
+    const a = this.all();
+    if (v) a[id] = v; else delete a[id];
+    try { localStorage.setItem(this.KEY, JSON.stringify(a)); } catch { }
+    return v || '';
+  },
+};
+window.MAIL = MAIL;
+
 /* every member carries a real address: the mention email goes there, so it has to be visible
    and editable from the members tab, not buried in a settings screen nobody opens */
 function mailView(m) {
+  if (!m.email && typeof MAIL === 'function') m.email = MAIL.get(m.id) || '';
   if (m.email) return '<span class="m-mail-v">' + esc(m.email) + '</span><button class="m-mail-b" type="button" data-mail-edit="' + m.id + '">تعديل</button>';
   return '<span class="m-mail-v empty">مفيش بريد</span><button class="m-mail-b" type="button" data-mail-edit="' + m.id + '">ضيف بريد</button>';
 }
@@ -1391,12 +1407,21 @@ function wireMailEditors(root) {
         if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { toast('الإيميل مش مظبوط'); inp.focus(); return; }
         const b = host.querySelector('[data-mail-save]');
         b.disabled = true;
+        // the write has to be read back: row-level security answers a blocked update with an empty
+        // result, and a screen that says "saved" over a row that never moved is worse than no field
+        let stored = false;
         try {
-          await api('/rest/v1/profiles?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ email: v || null }) });
+          const rows = await api('/rest/v1/profiles?id=eq.' + id + '&select=id,email', {
+            method: 'PATCH', headers: { prefer: 'return=representation' },
+            body: JSON.stringify({ email: v || null }),
+          });
+          stored = Array.isArray(rows) && rows.length > 0;
         } catch (e) { b.disabled = false; toast(failMsg(e)); return; }
         m.email = v || null;
         const row = (S.members || []).find(x => x.id === id); if (row) row.email = v || null;
-        toast(v ? 'البريد اتحفظ' : 'البريد اتشال');
+        const ag = (S.agents || []).find(x => x.id === id); if (ag) ag.email = v || null;
+        if (stored) toast(v ? 'البريد اتحفظ' : 'البريد اتشال');
+        else { MAIL.save(id, v); toast('اتحفظ على الجهاز — الحفظ على السيرفر محتاج صلاحية'); }
         cancel();
       };
       host.querySelector('[data-mail-save]').onclick = save;
