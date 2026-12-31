@@ -1451,3 +1451,9 @@ html[data-theme="dark"] .ifbtn.on{background:#241F45;border-color:#3B3468;color:
   .tl-lb{width:96px}
   .tl-when{min-width:64px;font-size:11px}
 }
+
+/* dark: list and timeline text keeps its contrast on the dark surface */
+html[data-theme="dark"] .tl-lb,html[data-theme="dark"] .lv-t{color:var(--ink)}
+html[data-theme="dark"] .lv-d,html[data-theme="dark"] .tl-when,html[data-theme="dark"] .tl-axis{color:#9d97b3}
+html[data-theme="dark"] .lv-d.late,html[data-theme="dark"] .tl-row.late .tl-when{color:#FF9C7A}
+html[data-theme="dark"] .lv-row,html[data-theme="dark"] .tl-row{border-color:var(--line)}
