@@ -140,7 +140,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--brand);box-shadow:0 0
 .search input::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .search input::placeholder{color:#8B8798}
 .search input:focus{box-shadow:none}
-.kbd{margin-inline-start:auto;font-size:11px;color:#8B8798;border:1px solid var(--panel-line);border-radius:6px;padding:1px 6px;font-family:var(--mono)}
+.kbd{margin-inline-start:auto;white-space:nowrap;font-size:11px;color:#8B8798;border:1px solid var(--panel-line);border-radius:6px;padding:1px 6px;font-family:var(--mono)}
 .top-right{margin-inline-start:auto;display:flex;align-items:center;gap:8px;flex:0 0 auto}
 .facepile{display:flex;align-items:center;padding-inline-start:6px}
 .facepile .avatar{margin-inline-start:-8px;border:2px solid var(--panel);width:28px;height:28px;font-size:11px}
@@ -1239,7 +1239,7 @@ html[data-theme="dark"] #view{background:var(--bg)}
 .view-switch button{border:0;background:transparent;font:inherit;font-size:12px;font-weight:600;color:#6b6580;padding:5px 11px;border-radius:9px;cursor:pointer;white-space:nowrap}
 .view-switch button:hover{background:#F6F4FB;color:#2a2440}
 .view-switch button.on{background:#171426;color:#fff}
-.view-switch.in-canvas{position:absolute;top:auto;bottom:18px;inset-inline-end:18px;transform:none;z-index:7}
+.view-switch.in-canvas{position:absolute;top:auto;bottom:18px;inset-inline-start:18px;transform:none;z-index:7}
 .alt-pane{padding:16px 18px 26px;min-width:0}
 .alt-pane .view-switch{margin-bottom:14px}
 .proj-body.alt{grid-template-columns:minmax(0,1fr) 316px}
@@ -1311,7 +1311,7 @@ html[data-theme="dark"] #view{background:var(--bg)}
   .cal-cell{min-height:62px}
   .tl-axis{padding-inline-start:110px}
   .tl-lb{width:100px}
-  .view-switch.in-canvas{inset-inline-end:12px;inset-inline-start:auto;transform:none;top:auto;bottom:64px}
+  .view-switch.in-canvas{inset-inline-start:12px;inset-inline-end:auto;transform:none;top:auto;bottom:64px}
 }
 
 /* ---------- approval gate on a task card ---------- */

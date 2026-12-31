@@ -1317,9 +1317,14 @@ function renderMyTasks(v) {
   const wrap = el('div', 'pad');
   const mine = S.tasks.filter(t => t.assignee && S.me && t.assignee.id === S.me.id);
   wrap.innerHTML = '<h2 style="font-size:17px;margin-bottom:14px">مهامي</h2>';
-  const list = el('div', 'list');
-  if (!mine.length) list.innerHTML = '<div class="empty"><h3>مفيش مهام عليك</h3><p>لما حد يكلّفك بتاسك هيظهر هنا.</p></div>';
-  mine.forEach(t => list.append(taskRow(t)));
+  if (!mine.length) {
+    const e = el('div', 'empty');
+    e.innerHTML = '<h3>مفيش مهام عليك</h3><p>لما حد يكلّفك بتاسك هيظهر هنا.</p>';
+    wrap.append(e); v.append(wrap); return;
+  }
+  const list = el('div', 'lv');
+  list.innerHTML = '<div class="lv-row lv-head"><span>المهمة</span><span>المسؤول</span><span>الحالة</span><span>الاستحقاق</span></div>';
+  mine.forEach(t => list.append(taskListRow(t)));
   wrap.append(list); v.append(wrap);
 }
 
