@@ -589,8 +589,16 @@ const CANVAS = {
       try { this.wrap.style.paddingTop = topInset ? Math.round(topInset + 10) + 'px' : ''; } catch { }
       this.animateTo(1, { x: 0, y: 0 }); this.wrap.scrollIntoView({ block: 'start' }); return;
     }
+    // the tool rail owns the left edge of the board: fit inside the space it leaves, so no card
+    // opens underneath it
+    let leftInset = 0;
+    try {
+      const tb = document.querySelector('.toolbar');
+      if (tb) leftInset = Math.max(0, Math.min(W * 0.22, tb.getBoundingClientRect().width + 20));
+    } catch { }
     const availH = Math.max(120, H - topInset);
-    const raw = Math.min((W - m * 2) / Math.max(1, b.w), (availH - m * 2) / Math.max(1, b.h));
+    const availW = Math.max(160, W - leftInset);
+    const raw = Math.min((availW - m * 2) / Math.max(1, b.w), (availH - m * 2) / Math.max(1, b.h));
     // never magnify past 100%: a two-card board should not blow up
     const fitZ = Math.min(1, raw);
     // a fitted board that shrinks the cards below reading size is not fitted, it is unreadable:
@@ -599,11 +607,11 @@ const CANVAS = {
     const z = Math.round(Math.max(ZMIN, Math.min(1, Math.max(fitZ, READ_MIN))) * 100) / 100;
     let x, y;
     if (fitZ >= READ_MIN) {
-      x = (W - b.w * z) / 2 - b.x1 * z;
+      x = leftInset + (availW - b.w * z) / 2 - b.x1 * z;
       y = topInset + (availH - b.h * z) / 2 - b.y1 * z;
     } else {
       // too big to fit at a readable size: anchor the top-right corner (RTL start) and let it pan
-      x = (W - m) - (b.x1 + b.w) * z;
+      x = leftInset + (availW - m) - (b.x1 + b.w) * z;
       y = topInset + m - b.y1 * z;
     }
     this.animateTo(z, { x: Math.round(x), y: Math.round(y) });
