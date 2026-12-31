@@ -819,7 +819,8 @@ async function spawnRecurrence(t) {
     created_by: S.me ? S.me.id : null,
   };
   try {
-    await api('/rest/v1/tasks', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify([row]) });
+    const made = await api('/rest/v1/tasks', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify([row]) });
+    if (made && made[0]) logEvent(made[0].id, 'created', { title: made[0].title, from: t.id });
     t.__spawned = true;
     toast('اتعمل التكرار الجاي: ' + next.toLocaleDateString('ar-EG'));
     await refreshProject();
@@ -827,6 +828,11 @@ async function spawnRecurrence(t) {
 }
 
 /* ---------- a task's history, built from its own event log ---------- */
+function logEvent(taskId, type, payload) {
+  if (!taskId || !S.me) return Promise.resolve();
+  return api('/rest/v1/task_events', { method: 'POST', body: JSON.stringify([{ task_id: taskId, actor_id: S.me.id, type: type, payload: payload || {} }]) }).catch(() => {});
+}
+
 const HIST_LABEL = { created: 'اتعملت', status: 'تغيير حالة', comment: 'تعليق', approved: 'موافقة', rejected: 'رفض', acked: 'تأكيد استلام', notified: 'اتبعتت للوكيل' };
 
 async function loadHistory() {
@@ -945,8 +951,10 @@ async function openTask(id) {
   };
   document.querySelectorAll('[data-tst]').forEach(b => b.onclick = async () => {
     try {
-      await api('/rest/v1/tasks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ status: b.dataset.tst }) });
+      const prev = t.status;
+      await api('/rest/v1/tasks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ status: b.dataset.tst, done_at: b.dataset.tst === 'done' ? new Date().toISOString() : null }) });
       t.status = b.dataset.tst;
+      if (prev !== t.status) logEvent(id, 'status', { status: t.status, from: prev });
       toast('الحالة: ' + statusLabel(t.status));
       closeModal();
       if (b.dataset.tst === 'done') spawnRecurrence(t);
@@ -2373,7 +2381,9 @@ function modalTask() {
     const title = $('#tTitle').value.trim(); if (!title) return toast('اكتب عنوان التاسك');
     const who = $('#tWho').value || null;
     const rows = await api('/rest/v1/tasks', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify([{ project_id: S.project.id, title, body: $('#tBody').value.trim() || null, assignee_id: who, created_by: S.me.id }]) });
-    closeModal(); toast('اتعمل التاسك'); await refreshProject();
+    closeModal(); toast('اتعمل التاسك');
+    if (rows && rows[0]) logEvent(rows[0].id, 'created', { title: rows[0].title });
+    await refreshProject();
     if (who) { const m = S.members.find(x => x.id === who); if (m && m.kind === 'agent') notifyAgent(rows[0].id); }
   });
 }

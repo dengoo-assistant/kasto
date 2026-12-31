@@ -155,7 +155,7 @@ async function duplicateTask(card) {
   const t = (S.tasks || []).find(x => x.id === card.dataset.task);
   if (!t) return;
   const row = { project_id: t.project_id, title: t.title + ' (نسخة)', body: t.body, status: 'open', priority: t.priority, assignee_id: t.assignee_id, item_id: t.item_id };
-  try { await api('/rest/v1/tasks', { method: 'POST', body: JSON.stringify([row]) }); } catch (e) { toast(failMsg(e)); return; }
+  try { const made = await api('/rest/v1/tasks', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify([row]) }); if (made && made[0] && typeof logEvent === 'function') logEvent(made[0].id, 'created', { title: made[0].title }); } catch (e) { toast(failMsg(e)); return; }
   await afterWrite();
   toast('اتعملت نسخة');
 }
