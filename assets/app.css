@@ -1503,3 +1503,7 @@ html[data-theme="dark"] .td-sub-add input{background:var(--surface);border-color
 .m-mail-in{padding:4px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:12px;background:#fff;color:var(--ink);min-width:190px;direction:ltr;text-align:left}
 .m-mail-in:focus{outline:none;border-color:var(--agent);box-shadow:0 0 0 3px rgba(108,92,231,.14)}
 html[data-theme="dark"] .m-mail-in{background:var(--surface-2);border-color:rgba(255,255,255,.18);color:var(--ink)}
+
+.m-mail-tag{font-size:10px;font-weight:700;color:#8a6b12;background:rgba(234,179,8,.16);border:1px solid rgba(234,179,8,.4);
+  border-radius:999px;padding:0 6px;line-height:1.7}
+html[data-theme="dark"] .m-mail-tag{color:#F2CE6A;background:rgba(234,179,8,.14);border-color:rgba(234,179,8,.32)}
