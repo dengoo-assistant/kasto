@@ -281,8 +281,11 @@ html[dir="rtl"] .toolbar{inset-inline-start:auto;inset-inline-end:16px}
 .live{background:var(--panel);color:#fff;border-inline-start:1px solid var(--panel-line);display:flex;flex-direction:column;min-height:0;overflow:hidden}
 @media(min-width:1081px){
   .proj-body{align-items:start}
-  /* the board shares the live panel's height instead of collapsing to its 520px floor */
-  .proj-body.board .canvas-wrap{height:calc(100vh - 214px);min-height:380px}
+  /* the board shares the live panel's height instead of collapsing to its 520px floor,
+     and stops exactly at the bottom of the room so the tab never scrolls */
+  .proj-body.board{min-height:0}
+  .proj-body.board .canvas-wrap{height:calc(100vh - 245px);min-height:380px}
+  .proj-body.board .live{height:calc(100vh - 269px);max-height:calc(100vh - 269px)}
   .live{align-self:start;height:calc(100vh - 214px);max-height:calc(100vh - 214px);min-height:380px}
 }
 .live-h{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 10px}
