@@ -40,11 +40,9 @@ const CANVAS = {
     this.pan = this.readPan();
     this.zoom = this.readZoom();
     requestAnimationFrame(() => {
-      this.applyPan();
+      // the board opens on the whole project: every card on screen first, zoom after
+      this.fit();
       this.paintZoom();
-      // a saved pan that leaves almost nothing on screen is worse than no pan at all,
-      // but a fresh visit keeps its 100% view until the reader asks to fit
-      if (this._savedPan && this.visibleFraction() < 0.3) this.fit();
     });
   },
 
