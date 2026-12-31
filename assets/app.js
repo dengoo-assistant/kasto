@@ -255,7 +255,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '110';
+const APP_V = '111';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -1168,7 +1168,9 @@ function openItems(sel) {
 function closeSlide() { $('#slide').classList.remove('open'); ITEMS.sel = null; setMyAct(null); }
 
 function paintItemsList(root) {
+  ITEMS.root = root || null;
   const b = $(root || '#slideB');
+  if (!b) return;
   const KINDS = ['بج', 'ملاحظة', 'اقتراح', 'سيكيورتي'];
   const rows = S.items.filter(i => {
     if (ITEMS.status && i.status !== ITEMS.status) return false;
@@ -1518,6 +1520,12 @@ function reorderList(arr, fromId, toId, patchUrl) {
 function paintItem(id) {
   ITEMS.sel = id;
   setMyAct({ t: 'reading', v: id });
+  const slideEl = $('#slide'), slideHead = $('#slideH');
+  if (slideEl) slideEl.classList.add('open');
+  if (slideHead) {
+    slideHead.innerHTML = '<div style="flex:1"><b style="font-size:15px">تفاصيل البند</b></div><button class="btn ghost sm" id="slideClose">اقفل</button>';
+    const sc = slideHead.querySelector('#slideClose'); if (sc) sc.onclick = closeSlide;
+  }
   const i = S.items.find(x => x.id === id); if (!i) return;
   const b = $('#slideB');
   const notes = S.notes.filter(n => n.item_id === id);
@@ -1544,7 +1552,7 @@ function paintItem(id) {
     '<h4 style="font-size:13.5px;margin:14px 0 8px">التعليقات (' + notes.filter(n => !n.resolved_at).length + ' مفتوح · ' + notes.filter(n => n.resolved_at).length + ' محلول)</h4>' +
     (notes.length ? notes.map(noteCard).join('') : '<div class="muted" style="font-size:13px">مفيش نوت على البند ده.</div>') +
     '<form class="note-form" id="noteForm"><textarea id="noteText" rows="2" placeholder="اكتب نوت… (Ctrl+Enter يحفظ)"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">حفظ</button></form>';
-  $('#backList').onclick = () => paintItemsList();
+  $('#backList').onclick = () => paintItemsList(ITEMS.root);
   paintChecks(i);
   paintTags(i);
   paintCustomFields(i, $('#cfHost'));
