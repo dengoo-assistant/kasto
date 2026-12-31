@@ -192,6 +192,19 @@ async function api(path, opts = {}, _retried) {
   return data;
 }
 
+/* a write is only a write when the server shows it back.
+   PostgREST answers a blocked delete or update with 204 and no rows, so a client that trusts the
+   status code tells the person "deleted" over a row that never moved. Every delete in the app
+   goes through here and only reports success when the row came back. */
+async function apiWrite(path, opts = {}) {
+  const headers = Object.assign({}, opts.headers || {}, { prefer: 'return=representation' });
+  const res = await api(path, Object.assign({}, opts, { headers }));
+  const rows = Array.isArray(res) ? res : (res == null ? [] : [res]);
+  if (!rows.length) throw new Error('السيرفر مارجّعش الصف — العملية مش متأكدة');
+  return rows;
+}
+async function apiDelete(path) { return apiWrite(path, { method: 'DELETE' }); }
+
 /* ---------- auth ---------- */
 /* ---------- English display layer ---------- */
 const EN = {
@@ -953,7 +966,7 @@ async function loadHistory() {
     const target = b.dataset.restore;
     b.disabled = true;
     try {
-      await api('/rest/v1/tasks?id=eq.' + taskId, { method: 'PATCH', body: JSON.stringify({ status: target, done_at: target === 'done' ? new Date().toISOString() : null }) });
+      await apiWrite('/rest/v1/tasks?id=eq.' + taskId, { method: 'PATCH', body: JSON.stringify({ status: target, done_at: target === 'done' ? new Date().toISOString() : null }) });
       await api('/rest/v1/task_events', { method: 'POST', body: JSON.stringify([{ task_id: taskId, actor_id: S.me.id, type: 'status', payload: { status: target, note: 'رجوع لحالة قديمة من السجل' } }]) });
       toast('رجعت لـ' + statusLabel(target));
       if (typeof refreshProject === 'function') await refreshProject();
@@ -1360,12 +1373,28 @@ async function openTask(id) {
     try { rows = await api('/rest/v1/task_events?select=*,actor:actor_id(display_name,kind)&task_id=eq.' + id + "&type=eq.comment&order=created_at&limit=80") || []; } catch { }
     if (!host.isConnected) return;
     if (!rows.length) { host.innerHTML = '<div class="muted" style="font-size:13px">مفيش تعليقات لسه.</div>'; return; }
+    const mine = (S.me && S.me.id);
+    const owner = canManageRoles();
     host.innerHTML = rows.map(c => {
       const who = c.actor || {};
-      return '<div class="td-comment"><span class="avatar sm ' + (who.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(who.display_name)) + '</span>' +
+      const canDel = owner || (c.actor_id && c.actor_id === mine);
+      return '<div class="td-comment" data-cid="' + esc(c.id) + '"><span class="avatar sm ' + (who.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(who.display_name)) + '</span>' +
         '<div><b>' + esc(who.display_name || '؟') + '</b> <span class="muted">' + when(c.created_at) + '</span>' +
+        (canDel ? '<button class="cmt-del" data-cdel="' + esc(c.id) + '" title="امسح التعليق">امسح</button>' : '') +
         '<div class="td-cbody">' + rich((c.payload || {}).body || '') + '</div></div></div>';
     }).join('');
+    host.querySelectorAll('[data-cdel]').forEach(b => b.onclick = async () => {
+      const cid = b.dataset.cdel;
+      b.disabled = true;
+      try {
+        await apiDelete('/rest/v1/task_events?id=eq.' + encodeURIComponent(cid));
+        toast('التعليق اتمسح');
+        await loadComments();
+      } catch (e) {
+        b.disabled = false;
+        toast('مش اتمسح: ' + e.message);
+      }
+    });
   };
   loadComments();
   loadHistory();
@@ -1401,7 +1430,7 @@ async function openTask(id) {
   document.querySelectorAll('[data-prio]').forEach(b => b.onclick = async () => {
     const val = Number(b.dataset.prio) || null;
     try {
-      await api('/rest/v1/tasks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ priority: val }) });
+      await apiWrite('/rest/v1/tasks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ priority: val }) });
       t.priority = val;
       document.querySelectorAll('[data-prio]').forEach(x => x.classList.toggle('on', Number(x.dataset.prio) === (val || 0)));
       if (window.__repaintTasks) window.__repaintTasks();
@@ -1412,7 +1441,7 @@ async function openTask(id) {
   if (recSel) recSel.onchange = async () => {
     const val = recSel.value || null;
     try {
-      await api('/rest/v1/tasks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ recurrence: val }) });
+      await apiWrite('/rest/v1/tasks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ recurrence: val }) });
       t.recurrence = val;
       if ($('#tdRecHint')) $('#tdRecHint').textContent = val ? 'لما البند يخلص هيتعمل نسخة جديدة لوحدها' : '';
       toast(val ? 'التكرار: ' + recursLabel(val) : 'اتشال التكرار');
@@ -1425,7 +1454,7 @@ async function openTask(id) {
     }
     try {
       const prev = t.status;
-      await api('/rest/v1/tasks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ status: b.dataset.tst, done_at: b.dataset.tst === 'done' ? new Date().toISOString() : null }) });
+      await apiWrite('/rest/v1/tasks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ status: b.dataset.tst, done_at: b.dataset.tst === 'done' ? new Date().toISOString() : null }) });
       t.status = b.dataset.tst;
       if (prev !== t.status) logEvent(id, 'status', { status: t.status, from: prev });
       toast('الحالة: ' + statusLabel(t.status));
@@ -1826,7 +1855,7 @@ function renderFieldsTab(v) {
       const k = b.dataset.del;
       const next = projectFields().filter(x => x.key !== k);
       try {
-        await api('/rest/v1/projects?id=eq.' + S.project.id, { method: 'PATCH', body: JSON.stringify({ fields: next }) });
+        await apiWrite('/rest/v1/projects?id=eq.' + S.project.id, { method: 'PATCH', body: JSON.stringify({ fields: next }) });
         S.project.fields = next; toast('اتمسح الحقل'); paint();
       } catch (e) { toast('مش اتمسح: ' + e.message); }
     });
@@ -1843,7 +1872,7 @@ function renderFieldsTab(v) {
     const defs = projectFields().slice();
     defs.push({ key: 'f' + Date.now().toString(36), label, type, options });
     try {
-      await api('/rest/v1/projects?id=eq.' + S.project.id, { method: 'PATCH', body: JSON.stringify({ fields: defs }) });
+      await apiWrite('/rest/v1/projects?id=eq.' + S.project.id, { method: 'PATCH', body: JSON.stringify({ fields: defs }) });
       S.project.fields = defs; $('#cfLabel').value = ''; $('#cfOpts').value = ''; toast('اتضاف الحقل'); paint();
     } catch (err) { toast('مش اتحفظ: ' + err.message); }
   };
@@ -1943,7 +1972,7 @@ async function renderIntegrationsTab(v) {
       catch (e) { toast('مش اتحفظ: ' + e.message); }
     });
     host.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-      try { await api('/rest/v1/webhooks?id=eq.' + b.dataset.del, { method: 'DELETE' }); toast('اتمسح'); paint(); }
+      try { await apiDelete('/rest/v1/webhooks?id=eq.' + b.dataset.del); toast('اتمسح'); paint(); }
       catch (e) { toast('مش اتمسح: ' + e.message); }
     });
   };
@@ -2339,7 +2368,7 @@ function renderSettings(v) {
       } catch (e) { toast('النسخ فشل: ' + e.message); b.disabled = false; b.textContent = was; }
     };
     const setTok = async (t) => {
-      await api('/rest/v1/projects?id=eq.' + S.project.id, { method: 'PATCH', body: JSON.stringify({ share_token: t }) });
+      await apiWrite('/rest/v1/projects?id=eq.' + S.project.id, { method: 'PATCH', body: JSON.stringify({ share_token: t }) });
       S.project.share_token = t; render();
     };
     const on = $('#shareOn'); if (on) on.onclick = () => setTok(crypto.randomUUID().replace(/-/g, '').slice(0, 24));
@@ -3041,7 +3070,7 @@ async function deleteFile(f) {
   if (!f) return;
   try {
     await api('/storage/v1/object/item-files/' + f.path, { method: 'DELETE' });
-    await api('/rest/v1/item_files?id=eq.' + f.id, { method: 'DELETE' });
+    await apiDelete('/rest/v1/item_files?id=eq.' + f.id);
     logItem(f.item_id, 'attach_del', { name: f.name });
     toast('اتشال المرفق');
     paintItem(f.item_id);
@@ -3145,7 +3174,7 @@ async function paintChecks(i) {
     } catch (e) { cb.checked = !val; toast('مش اتحفظ: ' + e.message); }
   });
   host.querySelectorAll('[data-ckdel]').forEach(b => b.onclick = async () => {
-    try { await api('/rest/v1/item_checks?id=eq.' + b.dataset.ckdel, { method: 'DELETE' }); paintChecks(i); }
+    try { await apiDelete('/rest/v1/item_checks?id=eq.' + b.dataset.ckdel); paintChecks(i); }
     catch (e) { toast('مش اتمسح: ' + e.message); }
   });
   const f = $('#ckForm');
@@ -3533,7 +3562,7 @@ async function deleteAgent(btn) {
   S.members = (S.members || []).filter(x => x.id !== id);
   render();
   try {
-    await api('/rest/v1/project_members?project_id=eq.' + projectId + '&profile_id=eq.' + id, { method: 'DELETE' });
+    await apiDelete('/rest/v1/project_members?project_id=eq.' + projectId + '&profile_id=eq.' + id);
   } catch (e) {
     S.agents = [...(S.agents || []), a];
     S.members = [...(S.members || []), a];
@@ -3550,7 +3579,7 @@ async function deleteAgent(btn) {
         await refreshProject(); render();
       },
       redo: async () => {
-        await api('/rest/v1/project_members?project_id=eq.' + projectId + '&profile_id=eq.' + id, { method: 'DELETE' });
+        await apiDelete('/rest/v1/project_members?project_id=eq.' + projectId + '&profile_id=eq.' + id);
         await refreshProject(); render();
       }
     };
