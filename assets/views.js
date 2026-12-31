@@ -81,7 +81,7 @@ function renderAltView(mode) {
       const late = t.due_at && t.status !== 'done' && at < Date.now();
       const row = el('div', 'tl-row' + (late ? ' late' : ''));
       row.innerHTML = '<span class="tl-lb" title="' + esc(t.title) + '">' + esc(t.title) + '</span>' +
-        '<span class="tl-track"><span class="tl-bar st-' + esc(t.status) + '" style="inset-inline-start:calc(' + pct.toFixed(2) + '% - 28px)"></span></span>' +
+        '<span class="tl-track"><span class="tl-bar st-' + esc(t.status) + '" style="inset-inline-start:clamp(0px,calc(' + pct.toFixed(2) + '% - 28px),calc(100% - 58px))"></span></span>' +
         '<span class="tl-when">' + esc(dueLabel(t.due_at || t.created_at, t.status)) + '</span>';
       body.append(row);
     });
