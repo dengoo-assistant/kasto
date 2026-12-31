@@ -98,6 +98,8 @@ const EN = {
   'بشر ووكلاء في نفس المشروع.': 'Humans and agents in one project.', '+ وكيل': '+ Agent',
   'التكرار': 'Repeat', 'بدون تكرار': 'No repeat', 'كل يوم': 'Daily', 'كل أسبوع': 'Weekly', 'كل شهر': 'Monthly',
   'لما البند يخلص هيتعمل نسخة جديدة لوحدها': 'A fresh copy is created when this is marked done',
+  'اكتب تعليق… اكتب @ لمنشن حد': 'Write a comment… type @ to mention', 'إرسال': 'Send',
+  'بيتحمّل…': 'Loading…', 'مفيش تعليقات لسه.': 'No comments yet.',
   'مالك': 'Owner', 'مراجع': 'Reviewer', 'وكيل': 'Agent', 'منشن': 'Mention', 'كتب نوت': 'Note',
   'اتكلّف بتاسك': 'Assigned', 'اختيار من قائمة': 'Select', 'نص': 'Text', 'رقم': 'Number', 'تاريخ': 'Date',
   'الوكيل بيتعمل من جوه المشروع، بياخد مفتاح مرة واحدة، ومش بيتسجل زي البشر.': 'An agent is created inside the project, gets a key once, and never signs up like a human.',
@@ -692,7 +694,7 @@ async function openTask(id) {
       '<span class="badge ' + (t.status === 'done' ? 'ok' : t.status === 'blocked' ? 'bad' : 'info') + '">' + esc(statusLabel(t.status)) + '</span>' +
       (a ? '<span class="badge"><span class="avatar xs ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span> ' + esc(a.display_name) + '</span>' : '') +
       (t.due_at ? '<span class="badge">تسليم ' + new Date(t.due_at).toLocaleDateString('ar-EG') + '</span>' : '') +
-      (t.recurrence ? '<span class="badge info">متكرر · ' + esc(recursLabel(t.recurrence)) + '</span>' : '') +
+      (t.recurrence ? '<span class="badge info">' + (LANG === 'en' ? 'Repeats · ' : 'متكرر · ') + esc(recursLabel(t.recurrence)) + '</span>' : '') +
     '</div>' +
     (t.body ? '<p class="td-body">' + esc(t.body) + '</p>' : '') +
     '<div class="td-status">' + [['open', 'جديد'], ['in_progress', 'شغال'], ['review', 'مراجعة'], ['done', 'خلص'], ['blocked', 'متوقف']].map(([k, l]) =>
