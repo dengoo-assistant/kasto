@@ -97,7 +97,8 @@ const CANVAS = {
       const steps = (typeof LANG !== 'undefined' && LANG === 'en') ? ['Assigned', 'Active', 'Review', 'Done'] : ['اتكلّف', 'شغال', 'مراجعة', 'خلص'];
       const idx = { open: 0, in_progress: 1, blocked: 1, review: 2, done: 3 }[t.status] ?? 0;
       card.innerHTML = '<div class="cn-head">' + icon('check') + '<span class="t-title">' + esc(t.title) + '</span></div>' +
-        '<div class="t-sub">' + (t.assignee ? esc(t.assignee.display_name) : CT('Unassigned', 'مش متكلّف')) + ' · ' + statusLabel(t.status) + '</div>' +
+        '<div class="t-sub">' + (t.assignee ? esc(t.assignee.display_name) : CT('Unassigned', 'مش متكلّف')) + ' · ' + statusLabel(t.status) +
+          (typeof subChip === 'function' ? subChip(t.id) : '') + '</div>' +
         '<div class="cn-steps">' + steps.map((s, i) => '<div class="check ' + (i <= idx ? 'done' : '') + '"><i>✓</i><span>' + s + '</span></div>').join('') + '</div>' +
         '<div class="cn-stage"><span class="cn-stage-dots">' + steps.map((s, i) => '<i class="' + (i <= idx ? 'on' : '') + '"></i>').join('') + '</span>' +
           '<span class="cn-stage-lab">' + (typeof LANG !== 'undefined' && LANG === 'en' ? 'Step ' : 'المرحلة ') + (idx + 1) + '/' + steps.length + '</span></div>';

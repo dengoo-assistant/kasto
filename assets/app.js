@@ -781,12 +781,13 @@ function taskRow(t) {
 function taskListRow(t) {
   const a = t.assignee;
   const r = el('div', 'lv-row');
+  r.dataset.task = t.id;
   r.onclick = () => openTask(t.id);
   r.style.cursor = 'pointer';
   const late = t.due_at && t.status !== 'done' && new Date(t.due_at) < new Date();
   const due = typeof dueLabel === 'function' ? dueLabel(t.due_at, t.status)
     : (t.due_at ? new Date(t.due_at).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-EG') : '—');
-  r.innerHTML = '<span class="lv-t">' + esc(t.title) + '</span>' +
+  r.innerHTML = '<span class="lv-t">' + esc(t.title) + (typeof subChip === 'function' ? subChip(t.id) : '') + '</span>' +
     '<span class="lv-a">' + (a ? '<span class="avatar xs ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' + esc(a.display_name) : '<span class="muted">مش متكلّف</span>') + '</span>' +
     '<span class="lv-s"><span class="st st-' + esc(t.status) + '">' + statusLabel(t.status) + '</span></span>' +
     '<span class="lv-d' + (late ? ' late' : '') + '">' + esc(due) + '</span>';
@@ -953,6 +954,95 @@ async function loadHistory() {
   });
 }
 
+/* ---------- subtasks (checklist) ----------
+   Kept in local state for now: the board has to work fully without the backend token.
+   Swap the two read/write lines for a `subtasks` table the moment the service key lands —
+   every caller goes through SUB.list/SUB.save, so nothing else changes. */
+const SUB = {
+  KEY: 'kasto-subtasks',
+  all() { try { return JSON.parse(localStorage.getItem(this.KEY) || '{}') || {}; } catch { return {}; } },
+  list(taskId) { return (this.all()[taskId] || []).slice(); },
+  save(taskId, rows) {
+    const a = this.all();
+    if (rows && rows.length) a[taskId] = rows; else delete a[taskId];
+    try { localStorage.setItem(this.KEY, JSON.stringify(a)); } catch { }
+    return rows || [];
+  },
+  add(taskId, text) {
+    const t = String(text || '').trim(); if (!t) return this.list(taskId);
+    const rows = this.list(taskId);
+    rows.push({ id: 'st-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: t, done: false });
+    return this.save(taskId, rows);
+  },
+  toggle(taskId, id) {
+    const rows = this.list(taskId).map(r => r.id === id ? { ...r, done: !r.done } : r);
+    return this.save(taskId, rows);
+  },
+  remove(taskId, id) { return this.save(taskId, this.list(taskId).filter(r => r.id !== id)); },
+  stat(taskId) {
+    const rows = this.list(taskId);
+    return { done: rows.filter(r => r.done).length, total: rows.length };
+  },
+};
+window.SUB = SUB;
+
+/* the little "2/5" chip every surface shows for a task with a checklist */
+function subChip(taskId) {
+  const s = SUB.stat(taskId);
+  if (!s.total) return '';
+  const pct = Math.round((s.done / s.total) * 100);
+  return '<span class="sub-chip' + (s.done === s.total ? ' all' : '') + '" title="' + (LANG === 'en' ? 'Checklist' : 'قائمة فرعية') + '">' +
+    '<i class="sub-ring" style="--p:' + pct + '%"></i>' + s.done + '/' + s.total + '</span>';
+}
+window.subChip = subChip;
+
+/* the checklist inside a task: tick, add, delete, and a progress line that also feeds the card */
+function paintSubtasks(taskId) {
+  const host = document.getElementById('tdSubs'); if (!host) return;
+  const rows = SUB.list(taskId), s = SUB.stat(taskId);
+  const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
+  host.innerHTML = '<div class="td-subs-h"><span>' + (LANG === 'en' ? 'Checklist' : 'قائمة فرعية') + '</span>' +
+    (s.total ? '<span class="td-subs-n">' + s.done + '/' + s.total + '</span>' : '') + '</div>' +
+    (s.total ? '<div class="td-subs-bar"><i style="width:' + pct + '%"></i></div>' : '') +
+    '<div class="td-subs-list">' + (rows.length ? rows.map(r =>
+      '<div class="td-sub' + (r.done ? ' done' : '') + '" data-sub="' + esc(r.id) + '">' +
+      '<button class="td-sub-tick" type="button" aria-label="' + (LANG === 'en' ? 'Toggle' : 'علّم') + '">' + (r.done ? '✓' : '') + '</button>' +
+      '<span class="td-sub-t">' + esc(r.text) + '</span>' +
+      '<button class="td-sub-x" type="button" aria-label="' + (LANG === 'en' ? 'Delete' : 'امسح') + '">×</button></div>'
+    ).join('') : '<div class="muted" style="font-size:12.5px">' + (LANG === 'en' ? 'No steps yet.' : 'مفيش خطوات لسه.') + '</div>') + '</div>' +
+    '<form class="td-sub-add" id="tdSubForm"><input id="tdSubIn" placeholder="' + (LANG === 'en' ? 'Add a step…' : 'ضيف خطوة…') + '" autocomplete="off"><button type="submit" class="btn ghost sm">+</button></form>';
+  host.querySelectorAll('[data-sub]').forEach(el2 => {
+    const id = el2.dataset.sub;
+    el2.querySelector('.td-sub-tick').onclick = () => { SUB.toggle(taskId, id); paintSubtasks(taskId); repaintSubChips(); };
+    el2.querySelector('.td-sub-x').onclick = () => { SUB.remove(taskId, id); paintSubtasks(taskId); repaintSubChips(); };
+  });
+  const f = host.querySelector('#tdSubForm');
+  if (f) f.onsubmit = (e) => {
+    e.preventDefault();
+    const inp = host.querySelector('#tdSubIn');
+    SUB.add(taskId, inp.value); inp.value = '';
+    paintSubtasks(taskId); repaintSubChips();
+  };
+}
+/* the board and the list are already painted when a tick lands: keep their chips honest */
+function repaintSubChips() {
+  document.querySelectorAll('[data-task]').forEach(card => {
+    const id = card.dataset.task; if (!id) return;
+    const chip = card.querySelector('.sub-chip');
+    const want = subChip(id);
+    if (chip) { if (want) chip.outerHTML = want; else chip.remove(); }
+    else if (want) {
+      const anchorEl = card.querySelector('.t-sub') || card.querySelector('.lv-t') || card.querySelector('.cn-head');
+      if (anchorEl) anchorEl.insertAdjacentHTML('afterend', want);
+    }
+  });
+  document.querySelectorAll('.lv-row[data-task]').forEach(row => {
+    const id = row.dataset.task, chip = row.querySelector('.sub-chip'), want = subChip(id);
+    if (chip) { if (want) chip.outerHTML = want; else chip.remove(); }
+    else if (want) { const t = row.querySelector('.lv-t'); if (t) t.insertAdjacentHTML('afterend', want); }
+  });
+}
+
 /* ---------- task detail with comments ---------- */
 async function openTask(id) {
   const t = S.tasks.find(x => x.id === id); if (!t) return;
@@ -973,6 +1063,7 @@ async function openTask(id) {
     '<div class="td-rec"><label for="tdRec">التكرار</label><select id="tdRec">' +
       RECURS.map(([k, l]) => '<option value="' + k + '"' + ((t.recurrence || '') === k ? ' selected' : '') + '>' + l + '</option>').join('') +
     '</select><span class="muted" id="tdRecHint">' + (t.recurrence ? 'لما البند يخلص هيتعمل نسخة جديدة لوحدها' : '') + '</span></div>' +
+    '<div class="td-subs" id="tdSubs"></div>' +
     '<h4 style="font-size:13.5px;margin:16px 0 8px">التعليقات</h4><div id="tdComments"><div class="skel skel-line"></div><div class="skel skel-line short"></div></div>' +
     '<h4 style="font-size:13.5px;margin:18px 0 8px">السجل <span class="muted" style="font-weight:400">— كل تغيير، وممكن ترجّع حالة قديمة</span></h4><div id="tdHistory"><div class="skel skel-line"></div><div class="skel skel-line short"></div></div>' +
     '<form class="note-form" id="tdForm" style="margin-top:10px"><textarea id="tdText" rows="2" placeholder="اكتب تعليق… اكتب @ لمنشن حد"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">إرسال</button></form></div>');
@@ -996,6 +1087,7 @@ async function openTask(id) {
   };
   loadComments();
   loadHistory();
+  paintSubtasks(id);
   $('#tdForm').onsubmit = async (e) => {
     e.preventDefault();
     const body = ($('#tdText').value || '').trim(); if (!body) return;
