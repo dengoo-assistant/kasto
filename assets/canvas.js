@@ -275,12 +275,17 @@ const CANVAS = {
             // trim both ends so the edge shows in the gap between the two cards, not under them
             const dx = bx0 - ax0, dy = by0 - ay0;
             const len = Math.hypot(dx, dy) || 1;
-            const padA = Math.min(len / 2.4, Math.max(c.offsetWidth, c.offsetHeight) / 2 + 6);
-            const padB = Math.min(len / 2.4, Math.max(B.offsetWidth, B.offsetHeight) / 2 + 6);
+            const padA = Math.min(len / 2.6, c.offsetHeight / 2 + 4);
+            const padB = Math.min(len / 2.6, B.offsetHeight / 2 + 4);
             const ux = dx / len, uy = dy / len;
             const ax = ax0 + ux * padA, ay = ay0 + uy * padA;
             const bx = bx0 - ux * padB, by = by0 - uy * padB;
-            if (len > padA + padB + 4) depD += 'M' + Math.round(ax) + ' ' + Math.round(ay) + ' L' + Math.round(bx) + ' ' + Math.round(by) + ' ';
+            if (len > padA + padB + 10) {
+              // bow the edge sideways so two cards sitting close still show a readable link
+              const mx = (ax + bx) / 2 - uy * Math.min(46, len / 4);
+              const my = (ay + by) / 2 + ux * Math.min(46, len / 4);
+              depD += 'M' + Math.round(ax) + ' ' + Math.round(ay) + ' Q' + Math.round(mx) + ' ' + Math.round(my) + ' ' + Math.round(bx) + ' ' + Math.round(by) + ' ';
+            }
           });
         });
       }
