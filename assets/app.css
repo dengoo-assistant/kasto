@@ -67,6 +67,8 @@ h1,h2,h3,h4{margin:0;font-weight:600;letter-spacing:-.01em}
 .auth{min-height:100vh;display:grid;grid-template-columns:1.05fr .95fr;background:#0B0D10}
 .auth-art{position:relative;overflow:hidden;display:flex;align-items:center;padding:64px;color:#fff;background:radial-gradient(900px 600px at 10% -10%,rgba(108,92,231,.55),transparent 60%),radial-gradient(700px 500px at 90% 110%,rgba(255,107,74,.35),transparent 60%),#0B0D10}
 .auth-panel{display:grid;place-items:center;padding:40px 24px;background:#fff}
+.only-mobile{display:none}
+@media(max-width:900px){.only-mobile{display:flex}}
 .auth-card{width:100%;max-width:400px}
 .brand-row{display:flex;align-items:center;gap:11px}
 .kasto-mark{width:34px;height:34px;flex:none;overflow:visible}
