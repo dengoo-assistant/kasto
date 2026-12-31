@@ -255,7 +255,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '100';
+const APP_V = '101';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -1309,7 +1309,7 @@ function paintTags(i) {
   const save = async (next) => {
     try {
       await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ tags: next }) });
-      i.tags = next; paintTags(i); paintItemsList();
+      i.tags = next; paintTags(i);
     } catch (e) { toast('مش اتحفظ: ' + e.message); }
   };
   host.querySelectorAll('[data-tagdel]').forEach(b => b.onclick = () => save(tags.filter(t => t !== b.dataset.tagdel)));
