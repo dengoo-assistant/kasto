@@ -245,7 +245,8 @@ function renderCanvasTab(v) {
 function livePanel() {
   const p = el('aside', 'live');
   p.innerHTML = '<div class="live-h"><h3>النشاط المباشر</h3><span class="live-state"><span class="dot"></span>Live</span>' +
-    '<button class="live-close" id="liveClose" aria-label="اقفل" type="button">×</button></div><div class="live-list" id="liveList"></div>';
+    '<button class="live-close" id="liveClose" aria-label="اقفل" type="button">×</button></div>' +
+    '<div class="live-peers" id="livePeers" hidden></div><div class="live-list" id="liveList"></div>';
   return p;
 }
 
@@ -411,7 +412,7 @@ function openItems(sel) {
   if (sel) paintItem(sel);
 }
 
-function closeSlide() { $('#slide').classList.remove('open'); ITEMS.sel = null; }
+function closeSlide() { $('#slide').classList.remove('open'); ITEMS.sel = null; setMyAct(null); }
 
 function paintItemsList() {
   const b = $('#slideB');
@@ -481,6 +482,7 @@ function sevClass(sev) { return sev === 'عالي' ? 'bad' : sev === 'متوسط
 
 function paintItem(id) {
   ITEMS.sel = id;
+  setMyAct({ t: 'reading', v: id });
   const i = S.items.find(x => x.id === id); if (!i) return;
   const b = $('#slideB');
   const notes = S.notes.filter(n => n.item_id === id);
@@ -672,6 +674,10 @@ function modalProject() {
 
 
 
+/* ---------- presence: what people are doing ---------- */
+const actLabel = (t) => ({ typing: 'بيكتب…', reading: 'بيقرا', replying: 'بيرد' }[t] || 'موجود');
+function setMyAct(a) { if (window.CANVAS && CANVAS.setAct) CANVAS.setAct(a); }
+
 /* ---------- note thread ---------- */
 function openNoteThread(noteId) {
   const n = (S.notes || []).find(x => x.id === noteId);
@@ -697,6 +703,11 @@ function openNoteThread(noteId) {
   sh.addEventListener('click', (e) => { if (e.target === sh) close(); });
   const inp = sh.querySelector('#tsInput');
   attachMentions(inp);
+  setMyAct({ t: 'replying', v: n.id });
+  inp.addEventListener('input', () => setMyAct({ t: 'replying', v: n.id }));
+  const stopAct = () => setMyAct(null);
+  sh.querySelector('[data-x]').addEventListener('click', stopAct);
+  sh.addEventListener('click', (e) => { if (e.target === sh) stopAct(); });
   sh.querySelector('form').onsubmit = async (e) => {
     e.preventDefault();
     const body = inp.value.trim(); if (!body) return;

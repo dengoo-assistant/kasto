@@ -330,6 +330,7 @@ const CANVAS = {
     this.layer.append(box);
     const ta = box.querySelector('textarea');
     attachMentions(ta);
+    ta.addEventListener('input', () => this.setAct({ t: 'typing', v: 'composer' }));
     ta.focus();
     const saveBtn = box.querySelector('[data-save]');
     let saving = false;
@@ -338,6 +339,7 @@ const CANVAS = {
       if (saving) return;
       const body = ta.value.trim(); if (!body) return box.remove();
       saving = true; saveBtn.disabled = true;
+      this.setAct(null);
       box.remove();
       try {
         const rows = await api('/rest/v1/notes', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify([{ project_id: S.project.id, body, author_id: S.me.id, page: 'canvas', x, y }]) });
@@ -367,9 +369,23 @@ const CANVAS = {
         this.paintGhosts();
       });
       ch.subscribe(async (st) => {
-        if (st === 'SUBSCRIBED') await ch.track({ id: S.me ? S.me.id : 'anon', name: S.me ? S.me.display_name : '؟', kind: S.me ? S.me.kind : 'human', cx: 120, cy: 120 });
+        if (st === 'SUBSCRIBED') await this.trackMe();
       });
       this.ch = ch;
+    } catch { }
+  },
+
+  trackMe() {
+    if (!this.ch) return;
+    const me = this._me || (this._me = { cx: 120, cy: 120 });
+    try {
+      this.ch.track({
+        id: S.me ? S.me.id : 'anon',
+        name: S.me ? S.me.display_name : '؟',
+        kind: S.me ? S.me.kind : 'human',
+        cx: me.cx, cy: me.cy,
+        act: this.act || null
+      });
     } catch { }
   },
 
@@ -378,10 +394,47 @@ const CANVAS = {
     const now = Date.now();
     if (this._last && now - this._last < 140) return;
     this._last = now;
-    try { this.ch.track({ id: S.me ? S.me.id : 'anon', name: S.me ? S.me.display_name : '؟', kind: S.me ? S.me.kind : 'human', cx, cy }); } catch { }
+    this._me = { cx, cy };
+    this.trackMe();
+  },
+
+  /* what this user is doing right now: {t:'typing'|'reading'|'replying', v:<id>, label} */
+  setAct(act) {
+    this.act = act;
+    clearTimeout(this._actTimer);
+    if (act) this._actTimer = setTimeout(() => { this.act = null; this.trackMe(); }, 4500);
+    this.trackMe();
+  },
+
+  peerState(id) {
+    const out = [];
+    this.peers.forEach(p => { if (p && p.act && (!id || p.act.v === id)) out.push(p); });
+    return out;
+  },
+
+  paintPeerActivity() {
+    const strip = document.querySelector('#livePeers');
+    if (strip) {
+      const all = [];
+      this.peers.forEach(p => { if (p && p.act) all.push({ name: p.name || 'حد', t: p.act.t }); });
+      strip.innerHTML = all.length ? all.map(a =>
+        '<span class="peer-act"><span class="dot ok"></span>' + esc(a.name) + ' ' + actLabel(a.t) + '</span>').join('') : '';
+      strip.hidden = !all.length;
+    }
+    // typing chip on the note cards
+    document.querySelectorAll('.card-abs[data-note]').forEach(card => {
+      const id = card.dataset.note;
+      const who = this.peerState(id).filter(p => p.act && (p.act.t === 'replying' || p.act.t === 'typing'));
+      let chip = card.querySelector('.note-typing');
+      if (who.length) {
+        if (!chip) { chip = el('div', 'note-typing'); card.append(chip); }
+        chip.innerHTML = '<i class="td"><b>.</b><b>.</b><b>.</b></i> ' + esc(who[0].name || 'حد') + ' ' + actLabel(who[0].act.t);
+      } else if (chip) chip.remove();
+    });
   },
 
   paintGhosts() {
+    this.paintPeerActivity();
     if (!this.wrap) return;
     $$('.peer-cursor', this.wrap).forEach(g => g.remove());
     this.peers.forEach(p => {
