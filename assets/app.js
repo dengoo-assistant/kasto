@@ -606,18 +606,19 @@ function modalProject() {
 
 
 /* ---------- mentions ---------- */
-function mentionPeople() {
+function mentionPeople(includeSelf) {
   const map = new Map();
   (S.members || []).forEach(m => map.set(m.id, { id: m.id, name: m.display_name, handle: m.handle, kind: m.kind }));
   (S.agents || []).forEach(a => { if (!map.has(a.id)) map.set(a.id, { id: a.id, name: a.display_name, handle: a.handle, kind: a.kind }); });
-  return [...map.values()].filter(p => p.id !== (S.me && S.me.id));
+  const all = [...map.values()];
+  return includeSelf ? all : all.filter(p => p.id !== (S.me && S.me.id));
 }
 function handleOf(p) { return String(p && (p.handle || p.name) || '').replace(/\s+/g, ''); }
 function rxEsc(t) { return String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
 
 function rich(text, href) {
   let h = esc(text);
-  mentionPeople().forEach(p => {
+  mentionPeople(true).forEach(p => {
     const hd = handleOf(p); if (!hd) return;
     const re = new RegExp('@' + rxEsc(hd) + '(?![\\w])', 'g');
     h = h.replace(re, '<span class="mention"' + (href ? ' data-href="' + esc(href) + '"' : '') + '>@' + esc(hd) + '</span>');
@@ -747,9 +748,9 @@ function toggleNotifPop(force) {
   if (!pop.hidden) paintNotifPanel();
 }
 
-function focusNote(id) {
+function focusNote(id, tries) {
   const card = document.querySelector('[data-note="' + id + '"]');
-  if (!card) return;
+  if (!card) { if ((tries || 0) < 12) setTimeout(() => focusNote(id, (tries || 0) + 1), 120); return; }
   card.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
   card.classList.add('flash');
   setTimeout(() => card.classList.remove('flash'), 2400);
@@ -868,6 +869,7 @@ async function route() {
     try {
       if (up) await signUp($('#fEmail').value.trim(), $('#fPass').value, $('#fName').value.trim());
       else await signIn($('#fEmail').value.trim(), $('#fPass').value);
+      await loadNotifs();
       if (pendingInvite()) await joinFlow(); else await route();
     } catch (err) {
       $('#authErr').textContent = err.message; $('#authErr').hidden = false;
