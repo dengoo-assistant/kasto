@@ -1,7 +1,7 @@
 /* Kasto views — the same project as a board, a list, a timeline or a calendar,
    plus an activity feed that shows what actually changed. */
 
-const VIEWS = [['board', 'بورد'], ['list', 'ليست'], ['timeline', 'تايم لاين'], ['calendar', 'كالندر']];
+const VIEWS = [['board', 'بورد'], ['list', 'ليست'], ['timeline', 'تايم لاين'], ['calendar', 'كالندر'], ['today', 'النهاردة']];
 
 function viewMode() { try { return localStorage.getItem('kasto.view') || 'board'; } catch { return 'board'; } }
 function setViewMode(m) {
@@ -143,9 +143,42 @@ function emptyView(title, sub) {
   return e;
 }
 
+/* ---------- today: what is late, what is due today, what is coming ---------- */
+function renderToday(host, tasks) {
+  const now = new Date();
+  const endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+  const week = new Date(now.getTime() + 7 * 864e5);
+  const mine = (t) => S.me && ((t.assignee && t.assignee.id) || t.assignee_id) === S.me.id;
+  const open = tasks.filter(t => t.status !== 'done');
+  const late = open.filter(t => t.due_at && new Date(t.due_at) < now);
+  const today = open.filter(t => t.due_at && new Date(t.due_at) >= now && new Date(t.due_at) <= endToday);
+  const soon = open.filter(t => t.due_at && new Date(t.due_at) > endToday && new Date(t.due_at) <= week);
+  const none = open.filter(t => !t.due_at);
+  const groups = [
+    ['متأخرة', late, 'bad'],
+    ['النهاردة', today, 'warn'],
+    ['خلال الأسبوع', soon, 'info'],
+    ['من غير استحقاق', none.slice(0, 8), ''],
+  ];
+  host.innerHTML = '<div class="today-h"><b>' + (S.me ? esc(S.me.display_name) : '') + ' · النهاردة</b>' +
+    '<span class="muted">' + now.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' }) + '</span>' +
+    '<span class="today-mine">' + late.filter(mine).length + ' متأخرة عليك · ' + today.filter(mine).length + ' النهاردة</span></div>' +
+    groups.map(([label, list, cls]) => list.length ? '<div class="today-g ' + cls + '"><div class="today-gh">' + label +
+      '<span class="today-n">' + list.length + '</span></div>' + list.map(t => {
+        const isMine = mine(t);
+        return '<div class="today-row' + (isMine ? ' mine' : '') + '" data-today="' + esc(t.id) + '">' +
+          '<span class="today-t">' + esc(t.title) + '</span>' +
+          (t.assignee ? '<span class="today-a">' + esc(t.assignee.display_name) + '</span>' : '<span class="today-a muted">مش متكلّف</span>') +
+          '<span class="today-d">' + esc(dueLabel(t.due_at, t.status)) + '</span></div>';
+      }).join('') + '</div>' : '').join('') +
+    (!late.length && !today.length && !soon.length ? '<div class="empty"><h3>مفيش حاجة مستحقة</h3><p>يومك فاضي — راجع «من غير استحقاق» تحت.</p></div>' : '');
+  host.querySelectorAll('[data-today]').forEach(r => r.onclick = () => { if (typeof openTask === 'function') openTask(r.dataset.today); });
+}
+
 function renderAltView(mode) {
   const host = el('div', 'alt-view ' + mode);
   const tasks = projectTasks();
+  if (mode === 'today') { renderToday(host, tasks); return host; }
   if (!tasks.length) { host.append(emptyView('مفيش مهام في المشروع ده', 'أول ما تضيف مهمة هتظهر هنا في أي فيو.')); return host; }
 
   if (mode === 'list') {
