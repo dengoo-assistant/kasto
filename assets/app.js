@@ -2892,7 +2892,8 @@ function paintNotifPanel() {
       return '<button class="np-row ' + (n.read_at ? '' : 'unread') + '" data-nid="' + n.id + '" data-href="' + esc(notifHref(n)) + '">' +
         '<span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' +
         '<span class="np-txt"><b>' + esc(a.display_name || 'النظام') + '</b> ' + esc(n.body || 'منشنك') + '<i>' + when(n.created_at) + '</i></span>' +
-        (n.read_at ? '' : '<span class="np-dot"></span>') + '</button>').join('') + '</div>').join('')
+        (n.read_at ? '' : '<span class="np-dot"></span>') + '</button>';
+      }).join('') + '</div>').join('')
       : '<div class="np-empty">مفيش حاجة غير مقروءة.</div>');
   const all = pop.querySelector('#npAll');
   if (all) all.onclick = async (e) => {
