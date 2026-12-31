@@ -885,7 +885,7 @@ function enableBoardDrag(board) {
     const prev = t.status;
     t.status = d.to === 'open' && prev === 'blocked' ? 'open' : d.to;
     try {
-      await api('/rest/v1/tasks?id=eq.' + t.id, { method: 'PATCH', body: JSON.stringify({ status: t.status }) });
+      await apiWrite('/rest/v1/tasks?id=eq.' + t.id, { method: 'PATCH', body: JSON.stringify({ status: t.status }) });
       toast('اتنقل لـ ' + statusLabel(t.status));
       if (t.status === 'done') spawnRecurrence(t);
     } catch (err) { t.status = prev; toast('مش اتنقل: ' + err.message); }
@@ -1142,7 +1142,7 @@ async function agentReply(taskId, agent, body) {
   const a = parsed.action;
   try {
     if (a && a.type === 'status' && a.status) {
-      await api('/rest/v1/tasks?id=eq.' + taskId, { method: 'PATCH', body: JSON.stringify({ status: a.status, done_at: a.status === 'done' ? new Date().toISOString() : null }) });
+      await apiWrite('/rest/v1/tasks?id=eq.' + taskId, { method: 'PATCH', body: JSON.stringify({ status: a.status, done_at: a.status === 'done' ? new Date().toISOString() : null }) });
       t.status = a.status; logEvent(taskId, 'status', { status: a.status, note: 'من ' + nm });
       note = ' · الحالة بقت ' + statusLabel(a.status);
       if (window.__repaintTasks) window.__repaintTasks();
@@ -1154,7 +1154,7 @@ async function agentReply(taskId, agent, body) {
     } else if (a && a.type === 'assign' && a.name) {
       const who = mentionPeople(true).find(p => String(p.name || '').trim() === String(a.name).trim() || String(p.handle || '') === String(a.name).replace(/^@/, ''));
       if (who) {
-        await api('/rest/v1/tasks?id=eq.' + taskId, { method: 'PATCH', body: JSON.stringify({ assignee_id: who.id }) });
+        await apiWrite('/rest/v1/tasks?id=eq.' + taskId, { method: 'PATCH', body: JSON.stringify({ assignee_id: who.id }) });
         note = ' · كلّفتها لـ' + who.name;
         if (window.__repaintTasks) window.__repaintTasks();
       }
@@ -1921,7 +1921,7 @@ function paintCustomFields(i, host, table) {
     const next = Object.assign({}, (i.fields && typeof i.fields === 'object') ? i.fields : {});
     if (v) next[k] = v; else delete next[k];
     try {
-      await api('/rest/v1/' + tbl + '?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ fields: next }) });
+      await apiWrite('/rest/v1/' + tbl + '?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ fields: next }) });
       i.fields = next;
       if (tbl === 'items') logItem(i.id, 'field', { key: k, label: def.label || k, value: v || '—' });
       else logEvent(i.id, 'field', { key: k, label: def.label || k, value: v || '—' });
@@ -1968,7 +1968,7 @@ async function renderIntegrationsTab(v) {
       '<button class="btn ghost sm" data-del="' + w.id + '">امسح</button></div></div>').join('') + '</div>';
     host.querySelectorAll('[data-tog]').forEach(b => b.onclick = async () => {
       const on = b.dataset.on === '1';
-      try { await api('/rest/v1/webhooks?id=eq.' + b.dataset.tog, { method: 'PATCH', body: JSON.stringify({ active: !on }) }); toast(on ? 'اتوقف' : 'اتشغّل'); paint(); }
+      try { await apiWrite('/rest/v1/webhooks?id=eq.' + b.dataset.tog, { method: 'PATCH', body: JSON.stringify({ active: !on }) }); toast(on ? 'اتوقف' : 'اتشغّل'); paint(); }
       catch (e) { toast('مش اتحفظ: ' + e.message); }
     });
     host.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
@@ -3134,7 +3134,7 @@ function paintTags(i) {
     '<form class="tag-add" id="tagForm"><input id="tagInput" placeholder="' + (LANG === 'en' ? 'new tag' : 'تاج جديد') + '" maxlength="24" autocomplete="off"><button type="submit" class="tag-plus" aria-label="ضيف">+</button></form>';
   const save = async (next) => {
     try {
-      await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ tags: next }) });
+      await apiWrite('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ tags: next }) });
       i.tags = next; paintTags(i);
     } catch (e) { toast('مش اتحفظ: ' + e.message); }
   };
@@ -3168,7 +3168,7 @@ async function paintChecks(i) {
   host.querySelectorAll('[data-ck]').forEach(cb => cb.onchange = async () => {
     const id = cb.dataset.ck, val = cb.checked;
     try {
-      await api('/rest/v1/item_checks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ done: val }) });
+      await apiWrite('/rest/v1/item_checks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ done: val }) });
       const r = rows.find(x => x.id === id); if (r) r.done = val;
       paintChecks(i);
     } catch (e) { cb.checked = !val; toast('مش اتحفظ: ' + e.message); }
@@ -3215,7 +3215,7 @@ function paintItemsTable(host, rows) {
       if ((it[field] || '') === (val || '')) return;
       const patch = {}; patch[field] = val || null;
       try {
-        await api('/rest/v1/items?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(patch) });
+        await apiWrite('/rest/v1/items?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(patch) });
         it[field] = val || null;
         logItem(id, field === 'due_at' ? 'due' : field, field === 'due_at' ? { due: val } : { to: val });
         toast('اتحفظ');
@@ -3250,7 +3250,7 @@ function reorderList(arr, fromId, toId, patchUrl) {
   const [moved] = arr.splice(from, 1);
   arr.splice(to, 0, moved);
   arr.forEach((x, i) => { x.position = i + 1; });
-  return Promise.all(arr.map(x => api(patchUrl + x.id, { method: 'PATCH', body: JSON.stringify({ position: x.position }) })))
+  return Promise.all(arr.map(x => apiWrite(patchUrl + x.id, { method: 'PATCH', body: JSON.stringify({ position: x.position }) })))
     .then(() => true).catch(err => { toast('مش اتحفظ: ' + err.message); return false; });
 }
 
@@ -3305,12 +3305,12 @@ function paintItem(id) {
   const dueIn = $('#dueInput');
   if (dueIn) dueIn.onchange = async () => {
     const v = dueIn.value || null;
-    try { await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ due_at: v }) }); i.due_at = v; logItem(i.id, 'due', { due: v }); toast(v ? 'اتحفظ الموعد' : 'اتشال الموعد'); paintItem(i.id); paintItemsList(); }
+    try { await apiWrite('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ due_at: v }) }); i.due_at = v; logItem(i.id, 'due', { due: v }); toast(v ? 'اتحفظ الموعد' : 'اتشال الموعد'); paintItem(i.id); paintItemsList(); }
     catch (e) { toast('مش اتحفظ: ' + e.message); }
   };
   const dueClr = $('#dueClear');
   if (dueClr) dueClr.onclick = async () => {
-    try { await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ due_at: null }) }); i.due_at = null; logItem(i.id, 'due', { due: null }); paintItem(i.id); paintItemsList(); }
+    try { await apiWrite('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ due_at: null }) }); i.due_at = null; logItem(i.id, 'due', { due: null }); paintItem(i.id); paintItemsList(); }
     catch (e) { toast('مش اتحفظ: ' + e.message); }
   };
   const fi = $('#fileInput'); if (fi) fi.onchange = (e) => uploadFiles(i, e.target.files);
@@ -3319,9 +3319,9 @@ function paintItem(id) {
     const next = st === 'لسه فيها مشكلة' ? 'جديد' : st;
     btn.disabled = true;
     try {
-      await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ status: next }) });
+      await apiWrite('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ status: next }) });
       i.status = next;
-      if (st === 'لسه فيها مشكلة') { await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ sev: 'عالي' }) }); i.sev = 'عالي'; }
+      if (st === 'لسه فيها مشكلة') { await apiWrite('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ sev: 'عالي' }) }); i.sev = 'عالي'; }
       logItem(i.id, 'status', { to: next });
       toast('اتحدّثت الحالة: ' + next);
       await refreshProject(); paintItem(i.id); paintItemsList();
@@ -3467,7 +3467,7 @@ async function loadInvites(host) {
     const iv = rows.find(x => x.id === b.dataset.cancel); if (!iv) return;
     b.disabled = true;
     try {
-      await api('/rest/v1/invites?id=eq.' + iv.id, { method: 'PATCH', body: JSON.stringify({ revoked_at: new Date().toISOString(), expires_at: new Date().toISOString() }) });
+      await apiWrite('/rest/v1/invites?id=eq.' + iv.id, { method: 'PATCH', body: JSON.stringify({ revoked_at: new Date().toISOString(), expires_at: new Date().toISOString() }) });
       toast('الدعوة اتلغت');
       loadInvites(host);
     } catch (e) { toast('مش اتنفذ: ' + e.message); b.disabled = false; }
@@ -3477,7 +3477,7 @@ async function loadInvites(host) {
     b.disabled = true;
     try {
       const link = await makeInvite({ role: iv.role, label: iv.label, email: iv.email });
-      await api('/rest/v1/invites?id=eq.' + iv.id, { method: 'PATCH', body: JSON.stringify({ revoked_at: new Date().toISOString(), expires_at: new Date().toISOString() }) });
+      await apiWrite('/rest/v1/invites?id=eq.' + iv.id, { method: 'PATCH', body: JSON.stringify({ revoked_at: new Date().toISOString(), expires_at: new Date().toISOString() }) });
       loadInvites(host);
       if (iv.email) { location.href = inviteMailto(iv.email, link, S.project && S.project.name); toast('فتحتلك رسالة جاهزة على ' + iv.email); }
       else { openModal('<h2>لينك جديد</h2><p class="muted">الدعوة القديمة اتلغت. ابعت اللينك ده:</p><pre>' + esc(link) + '</pre><div class="actions"><button class="btn" id="copy2">نسخ</button><button class="btn ghost" id="done2">تم</button></div>'); $('#copy2').onclick = () => { navigator.clipboard.writeText(link); toast('اتنسخ'); }; $('#done2').onclick = closeModal; }
@@ -4379,7 +4379,7 @@ async function route() {
     btn.disabled = true;
     try {
       const patch = on ? { resolved_at: null, resolved_by: null } : { resolved_at: new Date().toISOString(), resolved_by: S.me ? S.me.id : null };
-      await api('/rest/v1/notes?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(patch) });
+      await apiWrite('/rest/v1/notes?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(patch) });
       const n = S.notes.find(x => x.id === id); if (n) { n.resolved_at = patch.resolved_at; n.resolved_by = patch.resolved_by; logItem(n.item_id, on ? 'unresolve' : 'resolve', {}); }
       toast(on ? 'التعليق رجع مفتوح' : 'التعليق اتعلّم كمحلول');
       if (ITEMS.sel) paintItem(ITEMS.sel);
