@@ -256,7 +256,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '154';
+const APP_V = '155';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -1147,74 +1147,338 @@ function renderSettings(v) {
 }
 
 /* ---------- auth art: two cursors working the canvas ---------- */
+/* ---------- sign-in art: two cursors that live on the screen ----------
+   Always visible, never a loop: each move picks its own target, duration, easing
+   curve and arc, a two-layer tremor rides on top, and the pauses are human-sized.
+   They bicker in small notes, the agent gives way to the human, and after a long
+   silent stretch they turn to the visitor. Nothing ever covers the form. */
 function initAuthArt() {
   const stage = document.getElementById('artStage');
   const human = document.getElementById('curHuman');
   const agent = document.getElementById('curAgent');
   const auth = document.getElementById('auth');
-  const art = document.querySelector('.auth-art');
-  if (!stage || !human || !agent || !auth || !art) return;
+  const noteM = document.getElementById('authNoteM');
+  if (!stage || !human || !agent || !auth) return;
   if (stage.dataset.wired) { if (window.__artStart) window.__artStart(); return; }
   stage.dataset.wired = '1';
-  let raf = null;
 
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const B = (a, b, c, d, t) => { const u = 1 - t; return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d; };
-  const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-  const clamp01 = v => Math.max(0, Math.min(1, v));
-  const seg = (p, a, b) => clamp01((p - a) / (b - a));
-  const D = 16000;
-  const F0 = 52.5, F1 = 62;            // dark panel width, % of the grid content box
-  const PAD = 10, GAP = 10;
+  const isEN = () => (typeof LANG !== 'undefined' && LANG === 'en');
 
-  const put = (el, x, y, o, sc) => {
-    el.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)' + (sc && sc !== 1 ? ' scale(' + sc + ')' : '');
-    if (o != null) el.style.opacity = o.toFixed(2);
-  };
+  // a fresh seed every visit: no two sessions share the same rhythm
+  let seed = ((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 1;
+  const rnd = () => { seed ^= seed << 13; seed >>>= 0; seed ^= seed >>> 17; seed ^= seed << 5; seed >>>= 0; return seed / 4294967296; };
+  const rr = (a, b) => a + rnd() * (b - a);
+  const chance = p => rnd() < p;
+  const pick = a => a[Math.floor(rnd() * a.length) % a.length];
+
+  const F0 = 52.5, F1 = 62, PAD = 10;
   const setW = f => auth.style.setProperty('--art-w', f.toFixed(3) + '%');
+  const getW = () => parseFloat(auth.style.getPropertyValue('--art-w')) || F0;
 
-  // the human widens the dark panel by dragging its inner edge; the agent drags it back
-  function frame(now) {
-    if (auth.hidden) { raf = null; return; }
+  const E = {
+    inOutCubic: t => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+    outQuart: t => 1 - Math.pow(1 - t, 4),
+    inOutSine: t => -(Math.cos(Math.PI * t) - 1) / 2,
+    outBack: t => { const c1 = 1.14, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); }
+  };
+  const EASES = [E.inOutCubic, E.outQuart, E.inOutSine, E.outBack];
+
+  // the strip of the dark panel the cursors are allowed to live in
+  const geo = () => {
     const W = auth.clientWidth, H = auth.clientHeight;
-    if (reduce.matches) { setW(F0); human.style.opacity = 0; agent.style.opacity = 0; raf = requestAnimationFrame(frame); return; }
-    const p = ((now % D) / D);
+    const content = Math.max(0, W - PAD * 2);
+    const panelW = content * getW() / 100;
+    const bx = W - PAD - panelW;
+    const x1 = bx + 14, x2 = bx + Math.min(310, Math.max(200, panelW * .36));
+    return { W, H, bx, panelW, x1, x2, y1: 74, y2: Math.max(120, H - 100) };
+  };
+  const clampX = (v, g) => Math.max(g.x1, Math.min(g.x2, v));
+  const clampY = (v, g) => Math.max(g.y1, Math.min(g.y2, v));
+  const narrow = () => window.innerWidth <= 900;
 
-    let f = F0;
-    if (p >= .28 && p < .50) f = F0 + (F1 - F0) * ease(seg(p, .28, .50));
-    else if (p >= .50 && p < .83) f = F1;
-    else if (p >= .83 && p < .97) f = F1 - (F1 - F0) * ease(seg(p, .83, .97));
-    setW(f);
+  const mkCur = el => ({ el, x: 0, y: 0, fx: 0, fy: 0, tx: 0, ty: 0, t0: 0, dur: 1, bow: 0, ease: E.inOutCubic,
+    moving: false, next: 0, onDone: null, scale: 1, busy: false,
+    ph: [rr(0, 6.28), rr(0, 6.28), rr(0, 6.28)], amp: rr(.3, .8) });
+  const HC = mkCur(human), AC = mkCur(agent);
+  const wait = ms => new Promise(r => setTimeout(r, ms));
 
-    const content = W - PAD * 2;
-    const bx = W - PAD - content * f / 100;      // the panel's inner edge (RTL: its left edge)
-    const hy0 = H * .46, ay0 = H * .55;
+  // pauses: short reads most of the time, a long one now and then
+  const dwell = () => (chance(.14) ? rr(3200, 9000) : rr(260, 2400));
 
-    // human: in from the dark side, short hover, grab, drag left, hold, release, leave
-    let hx = bx + 300, hy = H * .14, ho = 0, hs = 1;
-    if (p < .04) { ho = 0; }
-    else if (p < .16) { const k = ease(seg(p, .04, .16)); hx = B(bx + 300, bx + 250, bx + 90, bx + 4, k); hy = B(H * .14, H * .18, H * .30, hy0, k); ho = seg(p, .04, .09); }
-    else if (p < .24) { hx = bx + 4; hy = hy0; ho = 1; }                                  // hover pause
-    else if (p < .28) { const k = seg(p, .24, .28); hx = bx + 4; hy = hy0 + 1.5 * k; ho = 1; hs = 1 - .08 * k; }
-    else if (p < .57) { hx = bx + 4; hy = hy0 + 1.5; ho = 1; hs = .92; }                    // drag + hold
-    else if (p < .67) { const k = ease(seg(p, .57, .67)); hx = B(bx + 4, bx + 60, bx + 190, bx + 300, k); hy = B(hy0 + 1.5, hy0 + H * .06, H * .60, H * .74, k); ho = 1 - seg(p, .60, .67); }
-    else { ho = 0; }
-    put(human, hx, hy, ho, hs);
-
-    // agent: in from the dark side lower down, hovers, grabs, drags the edge back, leaves
-    let ax = bx + 340, ay = H * .88, ao = 0, as = 1;
-    if (p < .60) { ao = 0; }
-    else if (p < .72) { const k = ease(seg(p, .60, .72)); ax = B(bx + 340, bx + 290, bx + 110, bx - 4, k); ay = B(H * .88, H * .84, H * .68, ay0, k); ao = seg(p, .60, .65); }
-    else if (p < .79) { ax = bx - 4; ay = ay0; ao = 1; }                                   // hover pause
-    else if (p < .83) { const k = seg(p, .79, .83); ax = bx - 4; ay = ay0 + 1.5 * k; ao = 1; as = 1 - .08 * k; }
-    else if (p < .98) { ax = bx - 4; ay = ay0 + 1.5; ao = 1; as = .92; }                    // drag back + hold
-    else { ax = bx - 4; ay = ay0 + 1.5; ao = 1 - seg(p, .98, 1); }
-    put(agent, ax, ay, ao, as);
-
-    raf = requestAnimationFrame(frame);
+  function startMove(c, x, y, dur, done) {
+    const g = geo();
+    c.fx = c.x; c.fy = c.y;
+    c.tx = clampX(x, g); c.ty = clampY(y, g);
+    c.t0 = performance.now();
+    c.dur = dur || (chance(.18) ? rr(1500, 2900) : rr(380, 1350));
+    c.bow = rr(-26, 26);
+    c.ease = pick(EASES);
+    c.moving = true;
+    c.onDone = done || null;
   }
-  window.__artStart = () => { if (!raf) raf = requestAnimationFrame(frame); };
-  window.__artStart();
+  const moveTo = (c, x, y, dur) => new Promise(res => startMove(c, x, y, dur, res));
+
+  function wanderTarget(g, c) {
+    if (chance(.2)) { const o = c === HC ? AC : HC; return { x: o.x + rr(-110, 110), y: o.y + rr(-80, 80) }; }
+    if (chance(.25)) return { x: rr(g.x1, g.x1 + 90), y: rr(g.y1, g.y2) };
+    return { x: rr(g.x1, g.x2), y: rr(g.y1, g.y2) };
+  }
+
+  function paint(c, now) {
+    const j = Math.sin(now / 1000 * 2.1 + c.ph[0]) * c.amp + Math.sin(now / 1000 * 5.7 + c.ph[1]) * c.amp * .45;
+    const b = Math.sin(now / 1000 * .37 + c.ph[2]) * .9;
+    c.el.style.transform = 'translate3d(' + (c.x + j + b).toFixed(1) + 'px,' + (c.y + j * .7 + b * .6).toFixed(1) + 'px,0) scale(' + c.scale + ')';
+  }
+
+  function step(c, now) {
+    if (c.moving) {
+      const t = Math.min(1, (now - c.t0) / c.dur);
+      const e = c.ease(t);
+      const dx = c.tx - c.fx, dy = c.ty - c.fy;
+      const len = Math.hypot(dx, dy) || 1;
+      const arc = Math.sin(Math.PI * e) * c.bow;
+      c.x = c.fx + dx * e + (-dy / len) * arc;
+      c.y = c.fy + dy * e + (dx / len) * arc;
+      if (t >= 1) { c.moving = false; c.next = now + dwell(); const f = c.onDone; c.onDone = null; if (f) f(); }
+    } else if (!c.busy && now >= c.next) {
+      const g = geo();
+      const t = wanderTarget(g, c);
+      startMove(c, t.x, t.y);
+    }
+    paint(c, now);
+  }
+
+  /* ---------- the notes they write each other ---------- */
+  const notes = new Set();
+  function clearNotes() {
+    notes.forEach(n => { if (n._type) clearInterval(n._type); if (n.el.parentNode) n.el.remove(); });
+    notes.clear();
+  }
+  function say(who, text, at, hold) {
+    if (!text) return null;
+    const g = geo();
+    const el = document.createElement('div');
+    el.className = 'art-note ' + (who === 'agent' ? 'n-agent' : 'n-human');
+    el.innerHTML = '<span class="who">' + (who === 'agent' ? 'Kasto AI' : (isEN() ? 'Dengo' : 'دِنجو')) + '</span><span class="tx"></span>';
+    stage.append(el);
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const x = Math.max(g.bx + 10, Math.min(at.x + 16, g.bx + g.panelW - w - 12));
+    const y = Math.max(12, Math.min(at.y + 26, g.H - h - 14));
+    el.style.left = Math.round(x) + 'px';
+    el.style.top = Math.round(y) + 'px';
+    const tx = el.querySelector('.tx');
+    const rec = { el, _type: null };
+    notes.add(rec);
+    requestAnimationFrame(() => el.classList.add('on'));
+    let i = 0;
+    const ms = rr(26, 52);
+    rec._type = setInterval(() => {
+      i++;
+      tx.textContent = text.slice(0, i);
+      if (i >= text.length) {
+        clearInterval(rec._type); rec._type = null;
+        setTimeout(() => {
+          el.classList.remove('on');
+          setTimeout(() => { if (el.parentNode) el.remove(); notes.delete(rec); }, 340);
+        }, hold || rr(2400, 4400));
+      }
+    }, ms);
+    return el;
+  }
+
+  const P = (ar, en) => [ar, en];
+  const LINES = {
+    h2a: [P('اللينك جاهز؟', 'Link ready?'), P('افتح لي الكانفس', 'Open the canvas for me'), P('بلاش توسّع البانل', 'Stop widening the panel'),
+          P('الفورم زي ما هو', 'Leave the form as it is'), P('استنى، بكتب الباسورد', 'One sec, typing my password'), P('ابعتهولي على الإيميل', 'Send it to my inbox')],
+    a2h: [P('تمام، عملتها', 'Done, on it'), P('من عيني', 'Right away'), P('أهو جاهز', 'It is ready'), P('زي ما تحب', 'As you like'),
+          P('استلمت', 'Got it'), P('ثانية واحدة', 'One second')],
+    aInit: [P('شايف البانل؟', 'See the panel?'), P('الكانفس مستنيك', 'The canvas is waiting'), P('لو محتاج نوت، أنا هنا', 'Need a note? I am here'),
+            P('جهّزت غرفة المراجعة', 'Review room is ready')],
+    hLazy: [P('ماشي، بعد شوية', 'Fine, in a bit'), P('سيبني أكتب الأول', 'Let me finish typing'), P('أيوه أيوه', 'Yeah, yeah'), P('هشوفه حالاً', 'Looking at it now')],
+    visit: [P('لو محتاج مساعدة، أنا هنا', 'Need a hand? I am right here'), P('التسجيل دقيقة واحدة', 'Signup takes a minute'),
+            P('بنبني غرفة مراجعة كاملة', 'We are building a full review room'), P('ابعتلي وأنا أجهّزلك دعوة', 'Ask me and I will set up your invite')]
+  };
+  const pickPair = list => { const p = pick(list); return isEN() ? p[1] : p[0]; };
+
+  /* ---------- scenes ---------- */
+  let running = false, dirTimer = null, raf = null, idleTimer = null;
+  let lastTouch = Date.now(), nudges = 0, nextNudgeAt = 0;
+  const alive = () => running && !auth.hidden && !document.hidden && !reduce.matches;
+
+  function nudgeClick(c) { c.scale = .9; setTimeout(() => { c.scale = 1; }, 120); }
+
+  async function humanSpeaks() {
+    const g = geo();
+    HC.busy = true; AC.busy = true;
+    await moveTo(HC, g.x1 + rr(10, 140), rr(g.y1 + 30, g.y2 - 30), rr(500, 1100));
+    if (!alive()) { HC.busy = AC.busy = false; return; }
+    nudgeClick(HC);
+    say('human', pickPair(LINES.h2a), { x: HC.x, y: HC.y });
+    // the agent answers fast: the human is the one in charge here
+    await wait(rr(320, 1000));
+    if (!alive()) { HC.busy = AC.busy = false; return; }
+    await moveTo(AC, HC.x + rr(40, 120), HC.y + rr(40, 100), rr(360, 700));
+    nudgeClick(AC);
+    say('agent', pickPair(LINES.a2h), { x: AC.x, y: AC.y }, rr(1800, 3200));
+    HC.busy = AC.busy = false;
+  }
+
+  async function agentSpeaks() {
+    const g = geo();
+    AC.busy = true;
+    await moveTo(AC, rr(g.x1 + 30, g.x2), rr(g.y1, g.y2), rr(500, 1200));
+    if (!alive()) { AC.busy = false; return; }
+    nudgeClick(AC);
+    say('agent', pickPair(LINES.aInit), { x: AC.x, y: AC.y });
+    const reply = chance(.35);
+    await wait(rr(4200, 11000));
+    if (reply && alive()) {
+      HC.busy = true;
+      await moveTo(HC, AC.x + rr(-30, 90), AC.y + rr(-70, 60), rr(600, 1400));
+      nudgeClick(HC);
+      say('human', pickPair(LINES.hLazy), { x: HC.x, y: HC.y });
+      HC.busy = false;
+    }
+    AC.busy = false;
+  }
+
+  async function driftScene() {
+    const g = geo();
+    HC.busy = AC.busy = true;
+    const px = rr(g.x1 + 40, g.x2 - 40), py = rr(g.y1 + 40, g.y2 - 40);
+    await Promise.all([
+      moveTo(HC, px + rr(-50, 50), py + rr(-40, 40), rr(700, 1600)),
+      moveTo(AC, px + rr(-50, 50), py + rr(-40, 40), rr(700, 1600))
+    ]);
+    await wait(rr(500, 1800));
+    HC.busy = AC.busy = false;
+  }
+
+  function dragWidth(c, toF, dur) {
+    return new Promise(res => {
+      const from = getW(), t0 = performance.now();
+      const tick = () => {
+        const t = Math.min(1, (performance.now() - t0) / dur);
+        setW(from + (toF - from) * E.inOutCubic(t));
+        const g = geo();
+        c.x = g.bx + (c === HC ? 4 : -4);
+        c.y = clampY(c.y, g);
+        if (t < 1 && alive()) requestAnimationFrame(tick); else res();
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+
+  async function resizeScene() {
+    clearNotes();
+    HC.busy = AC.busy = true;
+    let g = geo();
+    const wide = getW() < F0 + 1;
+    await moveTo(HC, g.bx + 4, g.H * rr(.42, .6), rr(800, 1400));
+    if (!alive()) { HC.busy = AC.busy = false; return; }
+    HC.scale = .9; await wait(rr(200, 420));
+    await dragWidth(HC, wide ? rr(F1 - 2, F1 + 2) : F0, rr(1400, 2300));
+    HC.scale = 1;
+    await wait(rr(900, 2400));
+    g = geo();
+    await moveTo(AC, g.bx - 4, g.H * rr(.45, .62), rr(700, 1300));
+    AC.scale = .9; await wait(rr(180, 380));
+    await dragWidth(AC, F0, rr(1200, 2000));
+    AC.scale = 1;
+    await wait(rr(400, 1000));
+    HC.busy = AC.busy = false;
+  }
+
+  async function visitorNudge() {
+    if (narrow()) {
+      if (!noteM) return;
+      const s = noteM.querySelector('span');
+      if (s) s.textContent = pickPair(LINES.visit);
+      noteM.classList.add('on');
+      setTimeout(() => noteM.classList.remove('on'), rr(4000, 5400));
+      return;
+    }
+    const g = geo();
+    HC.busy = true;
+    await moveTo(HC, g.bx + rr(10, 70), g.H * rr(.55, .8), rr(700, 1300));
+    if (!alive()) { HC.busy = false; return; }
+    nudgeClick(HC);
+    say('human', pickPair(LINES.visit), { x: HC.x, y: HC.y }, rr(3600, 5200));
+    await wait(rr(1400, 2800));
+    if (!alive()) { HC.busy = false; return; }
+    AC.busy = true;
+    await moveTo(AC, HC.x + rr(30, 90), HC.y - rr(30, 90), rr(500, 1000));
+    say('agent', pickPair(LINES.a2h), { x: AC.x, y: AC.y }, rr(2600, 3800));
+    HC.busy = AC.busy = false;
+  }
+
+  function nextAct() {
+    dirTimer = null;
+    if (!alive()) return;
+    const r = rnd();
+    const p = r < .5 ? humanSpeaks() : r < .8 ? agentSpeaks() : r < .94 ? driftScene() : resizeScene();
+    Promise.resolve(p).catch(() => { }).then(() => {
+      if (!alive()) return;
+      dirTimer = setTimeout(nextAct, rr(2400, 7000));
+    });
+  }
+
+  function checkIdle() {
+    if (!alive()) return;
+    const idle = Date.now() - lastTouch;
+    if (idle < 26000 || nudges >= 4 || Date.now() < nextNudgeAt) return;
+    nextNudgeAt = Date.now() + rr(20000, 38000);
+    nudges++;
+    visitorNudge();
+  }
+
+  function touch() {
+    lastTouch = Date.now(); nudges = 0; nextNudgeAt = 0;
+    if (noteM) noteM.classList.remove('on');
+  }
+  ['pointerdown', 'keydown', 'input', 'focusin'].forEach(ev => auth.addEventListener(ev, touch, true));
+
+  function loop(now) {
+    if (!alive()) { raf = null; return; }
+    step(HC, now); step(AC, now);
+    raf = requestAnimationFrame(loop);
+  }
+
+  function boot() {
+    if (auth.hidden) return;
+    if (reduce.matches) {
+      running = false; clearNotes();
+      setW(F0);
+      human.style.opacity = '0'; agent.style.opacity = '0';
+      return;
+    }
+    const g = geo();
+    HC.x = g.bx + 120; HC.y = g.H * .4; HC.next = performance.now() + rr(500, 1500);
+    AC.x = g.bx + 210; AC.y = g.H * .62; AC.next = performance.now() + rr(900, 2200);
+    human.style.opacity = '1'; agent.style.opacity = '1';
+    paint(HC, performance.now()); paint(AC, performance.now());
+    running = true;
+    lastTouch = Date.now();
+    if (!raf) raf = requestAnimationFrame(loop);
+    clearTimeout(dirTimer);
+    dirTimer = setTimeout(nextAct, rr(2200, 4200));
+    if (!idleTimer) idleTimer = setInterval(checkIdle, 4000);
+  }
+  window.__artStart = boot;
+  boot();
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && running && !raf && alive()) raf = requestAnimationFrame(loop);
+  });
+  // the screen is still hidden when this runs at boot, so start (or stop) with it
+  try {
+    new MutationObserver(() => {
+      if (!auth.hidden) boot();
+      else { running = false; clearNotes(); }
+    }).observe(auth, { attributes: true, attributeFilter: ['hidden'] });
+  } catch { }
+  if (reduce.addEventListener) reduce.addEventListener('change', () => { if (reduce.matches) { running = false; clearNotes(); human.style.opacity = '0'; agent.style.opacity = '0'; setW(F0); } else boot(); });
 }
 
 /* ---------- items slide-over ---------- */
