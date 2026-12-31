@@ -310,13 +310,108 @@ function taskRow(t) {
   return d;
 }
 
+/* ---------- tasks: board with drag ---------- */
+const TV = { mode: 'list' };
+try { TV.mode = localStorage.getItem('kasto.tasksview') || 'list'; } catch { }
+const KCOLS = [['open', 'جديد'], ['in_progress', 'شغال'], ['review', 'مراجعة'], ['done', 'خلص']];
+
+function kcard(t) {
+  const a = t.assignee;
+  const c = el('div', 'kcard');
+  c.dataset.id = t.id;
+  c.innerHTML = '<div class="kc-t">' + esc(t.title) + '</div>' +
+    (t.body ? '<div class="kc-b">' + esc(String(t.body).slice(0, 90)) + '</div>' : '') +
+    '<div class="kc-m">' + (a ? '<span class="avatar xs ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' + esc(a.display_name) : '<span class="muted">مش متكلّف</span>') +
+    (t.status === 'blocked' ? '<span class="kc-flag">متوقف</span>' : '') +
+    (t.due_at ? '<span class="kc-due">' + new Date(t.due_at).toLocaleDateString('ar-EG') + '</span>' : '') + '</div>';
+  return c;
+}
+
+function renderBoard(host) {
+  host.classList.add('board-wrap');
+  const board = el('div', 'kanban');
+  KCOLS.forEach(([st, label]) => {
+    const rows = S.tasks.filter(t => (st === 'open' ? (t.status === 'open' || t.status === 'blocked') : t.status === st));
+    const col = el('div', 'kcol');
+    col.dataset.status = st;
+    col.innerHTML = '<div class="kcol-h"><span>' + label + '</span><b>' + rows.length + '</b></div><div class="kcol-b"></div>';
+    const b = col.querySelector('.kcol-b');
+    rows.forEach(t => b.append(kcard(t)));
+    board.append(col);
+  });
+  host.append(board);
+  enableBoardDrag(board);
+}
+
+function enableBoardDrag(board) {
+  let drag = null;
+  board.addEventListener('pointerdown', (e) => {
+    const card = e.target.closest('.kcard'); if (!card) return;
+    if (e.button && e.button !== 0) return;
+    const r = card.getBoundingClientRect();
+    const ghost = card.cloneNode(true);
+    ghost.classList.add('kc-ghost');
+    ghost.style.width = r.width + 'px';
+    ghost.style.left = r.left + 'px'; ghost.style.top = r.top + 'px';
+    document.body.append(ghost);
+    card.classList.add('kc-dragging');
+    drag = { card, ghost, dx: e.clientX - r.left, dy: e.clientY - r.top, moved: false, from: card.closest('.kcol').dataset.status, to: null };
+    board.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  board.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    drag.moved = true;
+    drag.ghost.style.left = (e.clientX - drag.dx) + 'px';
+    drag.ghost.style.top = (e.clientY - drag.dy) + 'px';
+    const col = document.elementFromPoint(e.clientX, e.clientY)?.closest('.kcol');
+    board.querySelectorAll('.kcol').forEach(c => c.classList.toggle('over', c === col && col.dataset.status !== drag.from));
+    drag.to = col ? col.dataset.status : null;
+  });
+  const end = async (e) => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    d.ghost.remove(); d.card.classList.remove('kc-dragging');
+    board.querySelectorAll('.kcol').forEach(c => c.classList.remove('over'));
+    if (!d.moved || !d.to || d.to === d.from) return;
+    const t = S.tasks.find(x => x.id === d.card.dataset.id); if (!t) return;
+    const prev = t.status;
+    t.status = d.to === 'open' && prev === 'blocked' ? 'open' : d.to;
+    try {
+      await api('/rest/v1/tasks?id=eq.' + t.id, { method: 'PATCH', body: JSON.stringify({ status: t.status }) });
+      toast('اتنقل لـ ' + statusLabel(t.status));
+    } catch (err) { t.status = prev; toast('مش اتنقل: ' + err.message); }
+    if (window.__repaintTasks) window.__repaintTasks();
+  };
+  board.addEventListener('pointerup', end);
+  board.addEventListener('pointercancel', end);
+}
+
 function renderTasksTab(v) {
   const wrap = el('div', 'pad');
-  wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">المهام</h2><div class="muted">تاسكات المشروع — بشر ووكلاء على نفس الجدول.</div></div><button class="btn primary" data-go="task">+ تاسك</button></div>';
-  const list = el('div', 'list');
-  if (!S.tasks.length) list.innerHTML = '<div class="empty"><h3>مفيش تاسكات</h3><p>اعمل أول تاسك وكلّفه لبشري أو لوكيل.</p></div>';
-  S.tasks.forEach(t => list.append(taskRow(t)));
-  wrap.append(list); v.append(wrap);
+  wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">المهام</h2><div class="muted">تاسكات المشروع — بشر ووكلاء على نفس الجدول.</div></div>' +
+    '<div class="row"><div class="sortseg" id="tvSeg"><button class="seg' + (TV.mode === 'list' ? ' on' : '') + '" data-tv="list">قايمة</button><button class="seg' + (TV.mode === 'board' ? ' on' : '') + '" data-tv="board">كانبان</button></div>' +
+    '<button class="btn primary" data-go="task">+ تاسك</button></div></div>';
+  const host = el('div');
+  wrap.append(host); v.append(wrap);
+  const paint = () => {
+    host.innerHTML = '';
+    host.classList.toggle('board-wrap', TV.mode === 'board');
+    if (TV.mode === 'board') return renderBoard(host);
+    const list = el('div', 'list');
+    if (!S.tasks.length) list.innerHTML = '<div class="empty"><h3>مفيش تاسكات</h3><p>اعمل أول تاسك وكلّفه لبشري أو لوكيل.</p></div>';
+    S.tasks.forEach(t => list.append(taskRow(t)));
+    host.append(list);
+  };
+  window.__repaintTasks = paint;
+  paint();
+  if (TV.mode !== 'board') host.classList.remove('board-wrap');
+  wrap.querySelectorAll('[data-tv]').forEach(b => b.onclick = () => {
+    TV.mode = b.dataset.tv;
+    try { localStorage.setItem('kasto.tasksview', TV.mode); } catch { }
+    wrap.querySelectorAll('[data-tv]').forEach(x => x.classList.toggle('on', x === b));
+    paint();
+  });
 }
 
 function renderActivityTab(v) {
