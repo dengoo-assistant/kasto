@@ -792,6 +792,7 @@ function taskListRow(t) {
 /* ---------- tasks: board with drag ---------- */
 const TV = { mode: 'list' };
 try { TV.mode = localStorage.getItem('kasto.tasksview') || 'list'; } catch { }
+const IS_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const KCOLS = [['open', 'جديد'], ['in_progress', 'شغال'], ['review', 'مراجعة'], ['done', 'خلص']];
 
 function kcard(t) {
@@ -3381,3 +3382,12 @@ if ('serviceWorker' in navigator) {
     } catch { }
   });
 }
+
+/* the shortcut hint matches the keyboard the visitor actually has, and never mirrors in RTL */
+(function () {
+  const paint = () => {
+    const k = document.getElementById('kbdHint');
+    if (k) { k.textContent = IS_MAC ? '\u2318 K' : 'Ctrl K'; k.dir = 'ltr'; }
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paint); else paint();
+})();
