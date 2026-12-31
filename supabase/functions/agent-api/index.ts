@@ -30,7 +30,28 @@ async function sha256(s: string) {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-type Ctx = { agentId: string; scopes: string[]; projectIds: string[]; handle: string; name: string };
+
+/* ---------- rate limit ----------
+   Two windows per key: a short one so one runaway loop cannot flood the board, and an hourly one
+   so a slow leak does not either. Counters live in the database because edge instances are
+   ephemeral and do not share memory. */
+const LIMIT_PER_MIN = 60;
+const LIMIT_PER_HOUR = 600;
+
+async function rateCheck(keyId: string): Promise<{ ok: boolean; retryAfter: number }> {
+  const now = Date.now();
+  const minute = Math.floor(now / 60_000);
+  const hour = Math.floor(now / 3_600_000);
+  const { data, error } = await db.rpc("agent_rate_hit", {
+    p_key: keyId, p_minute: minute, p_hour: hour,
+    p_min_max: LIMIT_PER_MIN, p_hour_max: LIMIT_PER_HOUR,
+  });
+  if (error) return { ok: true, retryAfter: 0 }; // never lock people out because the counter failed
+  const row = Array.isArray(data) ? data[0] : data;
+  return { ok: row?.allowed !== false, retryAfter: Number(row?.retry_after ?? 0) };
+}
+
+type Ctx = { agentId: string; keyId: string; scopes: string[]; projectIds: string[]; handle: string; name: string };
 
 async function authenticate(req: Request): Promise<Ctx | null> {
   const h = req.headers.get("authorization") || "";
@@ -52,6 +73,7 @@ async function authenticate(req: Request): Promise<Ctx | null> {
   const p = (row as any).profiles;
   return {
     agentId: row.agent_id,
+    keyId: row.id,
     scopes: row.scopes ?? [],
     projectIds: (memberships ?? []).map((m) => m.project_id),
     handle: p?.handle ?? "agent",
@@ -106,6 +128,15 @@ async function handle(req: Request) {
 
   const ctx = await authenticate(req);
   if (!ctx) return json({ error: "unauthorized", hint: "Send Authorization: Bearer dgo_..." }, 401);
+
+  const rate = await rateCheck(ctx.keyId);
+  if (!rate.ok) {
+    return json(
+      { error: "rate_limited", retry_after: rate.retryAfter, limits: { per_minute: LIMIT_PER_MIN, per_hour: LIMIT_PER_HOUR } },
+      429,
+      { "retry-after": String(rate.retryAfter || 60) },
+    );
+  }
 
   // GET /me
   if (!parts.length || parts[0] === "me") {
