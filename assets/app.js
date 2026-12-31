@@ -2417,9 +2417,15 @@ function modalInvite() {
 /* what the board knows about each agent's key: prefix, last use, whether it still works */
 async function paintAgentKeys() {
   const host = document.querySelectorAll('[data-key-of]');
-  if (!host.length || !S.project) return;
+  if (!host.length) return;
+  if (!S.project) { host.forEach(h => h.innerHTML = '<span class="akey-pre muted">افتح مشروع الأول</span>'); return; }
   let data;
-  try { data = await adminApi({ action: 'keys', project_id: S.project.id }); }
+  try {
+    data = await Promise.race([
+      adminApi({ action: 'keys', project_id: S.project.id }),
+      new Promise((_, rej) => setTimeout(() => { const e = new Error('timeout'); e.offline = true; rej(e); }, 8000))
+    ]);
+  }
   catch (e) {
     host.forEach(h => {
       h.innerHTML = '<span class="akey-pre muted">' + (e && e.offline ? 'حالة المفاتيح هتظهر لما الخدمة تشتغل' : 'تعذّر تحميل حالة المفاتيح') + '</span>' +
