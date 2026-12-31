@@ -1,11 +1,13 @@
-/* Kasto canvas — cards, drag, pan, toolbar, live cursors. */
+/* Kasto canvas — cards, drag, pan, zoom, toolbar, live cursors. */
 const CT = (en, ar) => (typeof LANG !== 'undefined' && LANG === 'en') ? en : ar;
+const ZMIN = 0.2, ZMAX = 2.5;
 
 const CANVAS = {
-  wrap: null, layer: null, wires: null,
+  wrap: null, layer: null, wires: null, pill: null,
   pan: { x: 0, y: 0 },
+  zoom: 1,
   tool: 'cursor',
-  drag: null, panning: null,
+  drag: null, panning: null, spaceDown: false,
   positions: {},
   ch: null, client: null,
   peers: new Map(),
@@ -19,6 +21,8 @@ const CANVAS = {
     this.layer = el('div', 'canvas');
     wrap.append(this.wires, this.layer);
     wrap.append(this.toolbar());
+    this.pill = this.zoomPill();
+    wrap.append(this.pill);
 
     const cards = this.buildCards();
     cards.forEach(c => this.layer.append(c));
@@ -31,12 +35,16 @@ const CANVAS = {
     window.addEventListener('resize', this._onResize);
     this.bindPan();
     this.bindTool();
+    this.bindZoom();
     this.subscribe();
     this.pan = this.readPan();
+    this.zoom = this.readZoom();
     requestAnimationFrame(() => {
       this.applyPan();
-      // a saved pan that leaves almost nothing on screen is worse than no pan at all
-      if (this.visibleFraction() < 0.3) this.fit();
+      this.paintZoom();
+      // a saved pan that leaves almost nothing on screen is worse than no pan at all,
+      // but a fresh visit keeps its 100% view until the reader asks to fit
+      if (this._savedPan && this.visibleFraction() < 0.3) this.fit();
     });
   },
 
@@ -142,6 +150,7 @@ const CANVAS = {
       cards.forEach(c => { c.style.left = ''; c.style.top = ''; c.classList.remove('drag'); });
       if (this.layer) this.layer.style.transform = '';
       if (this.wires) this.wires.style.transform = '';
+      this.applyPan();
       return;
     }
     const taken = [];
@@ -194,6 +203,7 @@ const CANVAS = {
       i++;
     });
     cards.forEach(c => { if (!c.dataset.bound) { this.bindDrag(c); c.dataset.bound = '1'; } });
+    this.applyPan();
   },
 
   drawWires(cards) {
@@ -224,7 +234,7 @@ const CANVAS = {
       const sx = e.clientX, sy = e.clientY;
       const ox = parseFloat(card.style.left) || 0, oy = parseFloat(card.style.top) || 0;
       const move = (ev) => {
-        const dx = ev.clientX - sx, dy = ev.clientY - sy;
+        const dx = (ev.clientX - sx) / (this.zoom || 1), dy = (ev.clientY - sy) / (this.zoom || 1);
         if (Math.abs(dx) > 3 || Math.abs(dy) > 3) this.moved = true;
         card.style.left = ox + dx + 'px';
         card.style.top = oy + dy + 'px';
@@ -250,10 +260,13 @@ const CANVAS = {
 
   bindPan() {
     const wrap = this.wrap;
+    wrap.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
     wrap.addEventListener('pointerdown', (e) => {
       if (this.isFlow()) return;
-      if (e.target.closest('.card-abs') || e.target.closest('.toolbar')) return;
-      if (this.tool !== 'cursor') return;
+      if (e.target.closest('.card-abs') || e.target.closest('.toolbar') || e.target.closest('.zoom-pill')) return;
+      const middle = e.button === 1, spaced = this.spaceDown;
+      if (!middle && !spaced && (e.button !== 0 || this.tool !== 'cursor')) return;
+      e.preventDefault();
       wrap.classList.add('panning');
       wrap.setPointerCapture(e.pointerId);
       const sx = e.clientX - this.pan.x, sy = e.clientY - this.pan.y;
@@ -272,9 +285,87 @@ const CANVAS = {
     });
   },
 
+  /* wheel = pan, ctrl/⌘ + wheel = zoom at the pointer, space or middle-drag = pan */
+  bindZoom() {
+    const wrap = this.wrap;
+    wrap.addEventListener('wheel', (e) => {
+      if (this.isFlow()) return;
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey) {
+        const r = wrap.getBoundingClientRect();
+        this.zoomBy(Math.exp(-e.deltaY * 0.0022), e.clientX - r.left, e.clientY - r.top);
+      } else {
+        this.pan = this.clampPan({ x: this.pan.x - e.deltaX, y: this.pan.y - e.deltaY });
+        this.applyPan();
+        clearTimeout(this._pt);
+        this._pt = setTimeout(() => this.savePan(), 320);
+      }
+    }, { passive: false });
+
+    const typing = (t) => t && (/INPUT|TEXTAREA|SELECT/.test(t.tagName || '') || t.isContentEditable);
+    document.addEventListener('keydown', (e) => {
+      if (!this.wrap || !this.layer || typing(e.target)) return;
+      if (e.code === 'Space' && !this.isFlow()) {
+        if (!this.spaceDown) { this.spaceDown = true; this.wrap.classList.add('spacepan'); }
+        e.preventDefault();
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key;
+      if (k === '+' || k === '=') { e.preventDefault(); this.zoomBy(1.2); }
+      else if (k === '-' || k === '_') { e.preventDefault(); this.zoomBy(1 / 1.2); }
+      else if (k === '0') { e.preventDefault(); this.resetZoom(); }
+    });
+    document.addEventListener('keyup', (e) => {
+      if (e.code === 'Space' && this.spaceDown) { this.spaceDown = false; if (this.wrap) this.wrap.classList.remove('spacepan'); }
+    });
+    window.addEventListener('blur', () => { this.spaceDown = false; if (this.wrap) this.wrap.classList.remove('spacepan'); });
+  },
+
+  zoomPill() {
+    const p = el('div', 'zoom-pill');
+    p.setAttribute('role', 'group');
+    p.setAttribute('aria-label', CT('Zoom', 'التكبير'));
+    const btn = (attrs, label, svg) => {
+      const b = el('button');
+      Object.entries(attrs).forEach(([k, v]) => b.setAttribute(k, v));
+      b.type = 'button';
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.innerHTML = svg;
+      return b;
+    };
+    const ico = (d) => '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+    const out = btn({ 'data-z': 'out' }, CT('Zoom out (−)', 'تصغير (−)'), ico('<path d="M5 12h14"/>'));
+    const pct = el('button', 'pct');
+    pct.type = 'button';
+    pct.title = CT('Back to 100%', 'رجّع 100%');
+    pct.setAttribute('aria-label', CT('Back to 100%', 'رجّع 100%'));
+    pct.textContent = '100%';
+    const inn = btn({ 'data-z': 'in' }, CT('Zoom in (+)', 'تكبير (+)'), ico('<path d="M12 5v14M5 12h14"/>'));
+    const fitb = btn({ 'data-z': 'fit' }, CT('Fit to screen (F)', 'ملاءمة الشاشة (F)'), ico('<path d="M4 9V5.5A1.5 1.5 0 015.5 4H9M15 4h3.5A1.5 1.5 0 0120 5.5V9M20 15v3.5a1.5 1.5 0 01-1.5 1.5H15M9 20H5.5A1.5 1.5 0 014 18.5V15"/>'));
+    out.onclick = () => this.zoomBy(1 / 1.25);
+    inn.onclick = () => this.zoomBy(1.25);
+    pct.onclick = () => this.resetZoom();
+    fitb.onclick = () => this.fit();
+    p.append(out, pct, inn, el('div', 'zsep'), fitb);
+    return p;
+  },
+
+  paintZoom() {
+    if (!this.pill) return;
+    const z = this.zoom || 1;
+    const pct = this.pill.querySelector('.pct');
+    if (pct) pct.textContent = Math.round(z * 100) + '%';
+    const out = this.pill.querySelector('[data-z="out"]'), inn = this.pill.querySelector('[data-z="in"]');
+    if (out) out.disabled = z <= ZMIN + 0.001;
+    if (inn) inn.disabled = z >= ZMAX - 0.001;
+  },
+
   readPan() {
     try {
       const raw = localStorage.getItem('kasto.pan.' + (S.project && S.project.id));
+      this._savedPan = !!raw;
       if (!raw) return { x: 0, y: 0 };
       const o = JSON.parse(raw);
       if (typeof o.x !== 'number' || typeof o.y !== 'number') return { x: 0, y: 0 };
@@ -283,6 +374,15 @@ const CANVAS = {
   },
   savePan() {
     try { localStorage.setItem('kasto.pan.' + (S.project && S.project.id), JSON.stringify(this.pan)); } catch { }
+  },
+  readZoom() {
+    try {
+      const z = Number(localStorage.getItem('kasto.zoom.' + (S.project && S.project.id)));
+      return z >= ZMIN && z <= ZMAX ? z : 1;
+    } catch { return 1; }
+  },
+  saveZoom() {
+    try { localStorage.setItem('kasto.zoom.' + (S.project && S.project.id), String(this.zoom)); } catch { }
   },
 
   bounds() {
@@ -302,11 +402,15 @@ const CANVAS = {
   clampPan(p) {
     const b = this.bounds();
     if (!b || !this.wrap) return p;
+    const z = this.zoom || 1;
     const W = this.wrap.clientWidth, H = this.wrap.clientHeight;
+    // work in screen pixels: the layer is scaled, so the content box is too
+    const bx1 = b.x1 * z, by1 = b.y1 * z, bx2 = b.x2 * z, by2 = b.y2 * z;
+    const bw = b.w * z, bh = b.h * z;
     // keep at least ~35% of the viewport covered by content on each axis
-    const kx = Math.min(b.w, W * 0.35), ky = Math.min(b.h, H * 0.35);
-    const minX = kx - b.x2, maxX = W - kx - b.x1;
-    const minY = ky - b.y2, maxY = H - ky - b.y1;
+    const kx = Math.min(bw, W * 0.35), ky = Math.min(bh, H * 0.35);
+    const minX = kx - bx2, maxX = W - kx - bx1;
+    const minY = ky - by2, maxY = H - ky - by1;
     return {
       x: Math.max(Math.min(p.x, maxX), Math.min(minX, maxX)),
       y: Math.max(Math.min(p.y, maxY), Math.min(minY, maxY))
@@ -316,29 +420,75 @@ const CANVAS = {
   visibleFraction() {
     const b = this.bounds();
     if (!b || !this.wrap) return 1;
+    const z = this.zoom || 1;
     const W = this.wrap.clientWidth, H = this.wrap.clientHeight;
-    const vx1 = Math.max(b.x1, -this.pan.x), vy1 = Math.max(b.y1, -this.pan.y);
-    const vx2 = Math.min(b.x2, W - this.pan.x), vy2 = Math.min(b.y2, H - this.pan.y);
+    const bx1 = b.x1 * z, by1 = b.y1 * z, bx2 = b.x2 * z, by2 = b.y2 * z;
+    const vx1 = Math.max(bx1, -this.pan.x), vy1 = Math.max(by1, -this.pan.y);
+    const vx2 = Math.min(bx2, W - this.pan.x), vy2 = Math.min(by2, H - this.pan.y);
     const iw = Math.max(0, vx2 - vx1), ih = Math.max(0, vy2 - vy1);
-    const area = b.w * b.h;
+    const area = (bx2 - bx1) * (by2 - by1);
     return area > 0 ? (iw * ih) / area : 0;
   },
 
+  /* fit: scale the whole board so every card sits inside the viewport, then center it */
   fit(margin) {
     const b = this.bounds();
     if (!b || !this.wrap) return;
     const m = margin || 28;
     const W = this.wrap.clientWidth, H = this.wrap.clientHeight;
-    const x = b.w <= W - m * 2 ? m + ((W - m * 2) - b.w) / 2 - b.x1 : m - b.x1;
-    const y = b.h <= H - m * 2 ? m + ((H - m * 2) - b.h) / 2 - b.y1 : m - b.y1;
-    this.pan = { x: Math.round(x), y: Math.round(y) };
-    this.applyPan();
+    if (this.isFlow()) { this.animateTo(1, { x: 0, y: 0 }); this.wrap.scrollIntoView({ block: 'start' }); return; }
+    const raw = Math.min((W - m * 2) / Math.max(1, b.w), (H - m * 2) / Math.max(1, b.h));
+    // never magnify past 100%: a two-card board should not blow up
+    const z = Math.round(Math.max(ZMIN, Math.min(1, raw)) * 100) / 100;
+    const x = (W - b.w * z) / 2 - b.x1 * z;
+    const y = (H - b.h * z) / 2 - b.y1 * z;
+    this.animateTo(z, { x: Math.round(x), y: Math.round(y) });
+  },
+
+  /* zoom around a focal point given in wrap-viewport pixels (default: center) */
+  setZoom(z, fx, fy) {
+    if (!this.wrap) return;
+    const W = this.wrap.clientWidth, H = this.wrap.clientHeight;
+    const nz = Math.round(Math.max(ZMIN, Math.min(ZMAX, z)) * 100) / 100;
+    if (Math.abs(nz - this.zoom) < 0.005) return;
+    if (this.isFlow()) { this.animateTo(nz, this.pan); return; }
+    const cx = fx == null ? W / 2 : fx, cy = fy == null ? H / 2 : fy;
+    const k = nz / this.zoom;
+    const nx = cx - (cx - this.pan.x) * k;
+    const ny = cy - (cy - this.pan.y) * k;
+    this.animateTo(nz, { x: Math.round(nx), y: Math.round(ny) });
+  },
+  zoomBy(f, fx, fy) { this.setZoom(this.zoom * f, fx, fy); },
+  resetZoom() { this.setZoom(1); this.pan = this.clampPan(this.pan); this.applyPan(); this.savePan(); },
+
+  animateTo(z, pan) {
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.zoom = Math.round(Math.max(ZMIN, Math.min(ZMAX, z)) * 100) / 100;
+    this.pan = this.isFlow() ? pan : this.clampPan(pan);
+    if (reduce || this.isFlow()) { this.applyPan(); }
+    else {
+      const nodes = [this.layer, this.wires].filter(Boolean);
+      nodes.forEach(n => { n.style.transition = 'transform .26s cubic-bezier(.22,.61,.36,1)'; });
+      this.applyPan();
+      clearTimeout(this._zt);
+      this._zt = setTimeout(() => nodes.forEach(n => { n.style.transition = ''; }), 280);
+    }
     this.savePan();
+    this.saveZoom();
+    this.paintZoom();
   },
 
   applyPan() {
-    if (this.layer) this.layer.style.transform = 'translate(' + this.pan.x + 'px,' + this.pan.y + 'px)';
-    if (this.wires) this.wires.style.transform = 'translate(' + this.pan.x + 'px,' + this.pan.y + 'px)';
+    const z = this.zoom || 1;
+    const flow = this.isFlow();
+    if (this.layer) {
+      if (flow) { this.layer.style.transform = ''; this.layer.style.zoom = z === 1 ? '' : String(z); }
+      else { this.layer.style.zoom = ''; this.layer.style.transform = 'translate(' + this.pan.x + 'px,' + this.pan.y + 'px) scale(' + z + ')'; }
+    }
+    if (this.wires) {
+      if (flow) { this.wires.style.transform = ''; this.wires.style.zoom = ''; }
+      else { this.wires.style.zoom = ''; this.wires.style.transform = 'translate(' + this.pan.x + 'px,' + this.pan.y + 'px) scale(' + z + ')'; }
+    }
   },
 
   /* ---------- toolbar ---------- */
@@ -396,7 +546,7 @@ const CANVAS = {
       if (this.tool !== 'text' && this.tool !== 'comment') return;
       if (e.target.closest('.card-abs') || e.target.closest('.toolbar')) return;
       const r = this.wrap.getBoundingClientRect();
-      const x = e.clientX - r.left - this.pan.x, y = e.clientY - r.top - this.pan.y;
+      const x = (e.clientX - r.left - this.pan.x) / (this.zoom || 1), y = (e.clientY - r.top - this.pan.y) / (this.zoom || 1);
       this.composer(x, y);
     });
   },
