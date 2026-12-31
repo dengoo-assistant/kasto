@@ -3893,25 +3893,74 @@ function attachMentions(ta) {
   ta._picked = ta._picked || [];
   const box = el('div', 'mention-picker'); box.hidden = true; document.body.append(box);
   const st = { items: [], idx: 0, at: -1 };
+  // on a phone the list is a bottom sheet, not a floating box: the on-screen keyboard shrinks the
+  // visible area, and a popover under the field ends up half under the floating canvas toolbar
+  const isSheet = () => window.matchMedia('(max-width: 640px)').matches;
+  const keyboard = () => {
+    const vv = window.visualViewport;
+    if (!vv) return 0;
+    return Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+  };
   const anchor = () => {
+    if (isSheet()) {
+      box.classList.add('sheet');
+      box.style.setProperty('--mp-bottom', keyboard() + 'px');
+      box.style.width = ''; box.style.left = ''; box.style.top = '';
+      document.body.classList.add('mention-open');
+      return;
+    }
+    box.classList.remove('sheet');
+    document.body.classList.remove('mention-open');
     const r = ta.getBoundingClientRect();
     const w = Math.min(300, window.innerWidth - 16);
     let left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
     box.style.width = w + 'px'; box.style.left = left + 'px'; box.style.top = (r.bottom + 6) + 'px';
   };
-  const close = () => { box.hidden = true; st.at = -1; };
+  const close = () => {
+    box.hidden = true; st.at = -1;
+    box.classList.remove('sheet');
+    document.body.classList.remove('mention-open');
+  };
+  // the sheet follows the keyboard while it opens and closes
+  if (window.visualViewport && !attachMentions._vv) {
+    attachMentions._vv = '1';
+    const reflow = () => { document.querySelectorAll('.mention-picker.sheet:not([hidden])').forEach(b => {
+      b.style.setProperty('--mp-bottom', Math.max(0, Math.round(window.innerHeight - window.visualViewport.height - window.visualViewport.offsetTop)) + 'px');
+    }); };
+    window.visualViewport.addEventListener('resize', reflow);
+    window.visualViewport.addEventListener('scroll', reflow);
+  }
   const paint = () => {
+    if (isSheet()) box.classList.add('sheet'); else box.classList.remove('sheet');
     if (!st.items.length) { box.innerHTML = '<div class="mp-empty">مفيش حد بالاسم ده</div>'; box.hidden = false; anchor(); return; }
-    box.innerHTML = st.items.map((p, i) => '<button type="button" class="mp-row ' + (i === st.idx ? 'on' : '') + '" data-i="' + i + '">' +
-      '<span class="avatar sm ' + (p.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(p.name)) + '</span>' +
-      '<span class="mp-name">' + esc(p.name || '') + '</span><span class="mp-h">@' + esc(handleOf(p)) + '</span>' +
-      (p.kind === 'agent' ? '<span class="badge warn">وكيل</span>' : '') + '</button>').join('');
+    // agents first and in their own section: a board with people and agents should never hide the
+    // agent behind the first six names
+    let html = box.classList.contains('sheet') ? '<div class="mp-grip" aria-hidden="true"></div><div class="mp-head">منشن حد</div>' : '';
+    let lastKind = null;
+    st.items.forEach((p, i) => {
+      const k = p.kind === 'agent' ? 'agent' : 'human';
+      if (k !== lastKind) {
+        html += '<div class="mp-sec ' + k + '">' + (k === 'agent' ? (LANG === 'en' ? 'Agents' : 'الوكلاء') : (LANG === 'en' ? 'People' : 'البشر')) + '</div>';
+        lastKind = k;
+      }
+      html += '<button type="button" class="mp-row ' + (i === st.idx ? 'on' : '') + '" data-i="' + i + '">' +
+        '<span class="avatar sm ' + (p.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(p.name)) + '</span>' +
+        '<span class="mp-name">' + esc(p.name || '') + '</span><span class="mp-h">@' + esc(handleOf(p)) + '</span>' +
+        (p.kind === 'agent' ? '<span class="badge warn">AI</span>' : '') + '</button>';
+    });
+    box.innerHTML = html;
     box.hidden = false; anchor();
   };
   const open = (q, at) => {
     st.at = at; st.idx = 0;
-    const ql = q.toLowerCase();
-    st.items = mentionPeople().filter(p => String(p.name || '').toLowerCase().includes(ql) || handleOf(p).toLowerCase().includes(ql)).slice(0, 6);
+    const ql = String(q || '').trim().toLowerCase();
+    // an agent answers to its own name, its handle, and the words people actually type for it
+    const alias = (p) => p.kind === 'agent' ? ['ai', 'كاستو', 'kasto', 'وكيل', 'agent', 'bot', 'ذكاء'] : [];
+    const hit = (p) => [p.name, handleOf(p), ...alias(p)].join(' ').toLowerCase().includes(ql);
+    const found = mentionPeople().filter(hit);
+    const agents = found.filter(p => p.kind === 'agent');
+    const humans = found.filter(p => p.kind !== 'agent');
+    st.items = [...agents, ...humans].slice(0, isSheet() ? 60 : 14);
     paint();
   };
   const choose = (p) => {
@@ -3919,7 +3968,9 @@ function attachMentions(ta) {
     const ins = '@' + handleOf(p) + ' ';
     ta.value = v.slice(0, st.at) + ins + v.slice(caret);
     const pos = st.at + ins.length;
+    close();
     ta.setSelectionRange(pos, pos); ta.focus();
+    try { ta.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch { }
     if (!ta._picked.some(x => x.id === p.id)) ta._picked.push(p);
     close();
   };
