@@ -792,3 +792,13 @@ html[data-theme="dark"] .td-status .seg{background:var(--surface-2)}
 .prio.p1{background:var(--line-2);color:var(--ink-3)}
 html[data-theme="dark"] .prio.p3{background:#4A1F1A;color:#FF9C8A}
 html[data-theme="dark"] .prio.p2{background:#403214;color:#F3C775}
+
+/* 390 RTL tidy-ups: due row and tag editor */
+@media(max-width:430px){
+  .due-row{gap:6px}
+  .due-row input[type=date]{flex:1 1 auto;min-width:0}
+  .due-row .btn{flex:0 0 auto}
+  .tag-box{gap:6px}
+  .tag-add{flex:1 1 100%;order:9;margin-top:2px}
+  .tag-add input{width:auto;flex:1 1 auto}
+}
