@@ -344,6 +344,15 @@ let TL_DRAG = null;
 let TL_WIRED = false;
 
 function wireTimelineDrag(body, min, span) {
+  /* where the finger is on the track decides the day: the axis runs right to left, so the
+     leftmost point is the newest date. No arithmetic on the bar's own offset, which drifts
+     once the bar is clamped inside the track. */
+  const pctAt = (track, clientX) => {
+    const r = track.getBoundingClientRect();
+    if (!r.width) return null;
+    const rel = (clientX - r.left) / r.width;
+    return Math.max(0, Math.min(100, (1 - rel) * 100));
+  };
   body.querySelectorAll('.tl-bar').forEach(bar => {
     bar.style.cursor = 'grab';
     bar.addEventListener('pointerdown', ev => {
@@ -352,7 +361,7 @@ function wireTimelineDrag(body, min, span) {
       const track = bar.parentElement;
       if (!t || !track) return;
       ev.preventDefault();
-      TL_DRAG = { t, bar, row, track, x0: ev.clientX, pct0: Number(bar.dataset.pct) || 0, moved: false, min, span };
+      TL_DRAG = { t, bar, row, track, moved: false, min, span, preview: null };
       try { bar.setPointerCapture(ev.pointerId); } catch { }
       bar.classList.add('dragging');
     });
@@ -363,15 +372,13 @@ function wireTimelineDrag(body, min, span) {
   document.addEventListener('pointermove', ev => {
     if (!TL_DRAG) return;
     const d = TL_DRAG;
-    const dx = ev.clientX - d.x0;
-    if (!d.moved && Math.abs(dx) > 4) d.moved = true;
-    if (!d.moved) return;
-    const w = d.track.getBoundingClientRect().width || 1;
-    const pct = Math.max(0, Math.min(100, d.pct0 - (dx / w) * 100));
-    d.bar.style.insetInlineStart = 'clamp(0px,calc(' + pct.toFixed(2) + '% - 28px),calc(100% - 58px))';
+    if (!d.moved) d.moved = true;
+    const pct = pctAt(d.track, ev.clientX);
+    if (pct == null) return;
     d.preview = pct;
+    d.bar.style.insetInlineStart = 'clamp(0px,calc(' + pct.toFixed(2) + '% - 28px),calc(100% - 58px))';
   });
-  document.addEventListener('pointerup', async () => {
+  document.addEventListener('pointerup', async ev => {
     const d = TL_DRAG; TL_DRAG = null;
     if (!d) return;
     d.bar.classList.remove('dragging');
