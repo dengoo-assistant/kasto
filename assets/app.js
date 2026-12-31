@@ -256,7 +256,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '155';
+const APP_V = '157';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -1206,10 +1206,14 @@ function initAuthArt() {
   // pauses: short reads most of the time, a long one now and then
   const dwell = () => (chance(.14) ? rr(3200, 9000) : rr(260, 2400));
 
-  function startMove(c, x, y, dur, done) {
+  function startMove(c, x, y, dur, done, wide) {
     const g = geo();
     c.fx = c.x; c.fy = c.y;
-    c.tx = clampX(x, g); c.ty = clampY(y, g);
+    const cx = v => wide ? Math.max(g.bx + 8, Math.min(g.bx + g.panelW - 8, v)) : clampX(v, g);
+    const cy = v => wide ? Math.max(36, Math.min(g.H - 40, v)) : clampY(v, g);
+    let tx = cx(x), ty = cy(y);
+    if (!wide) for (let i = 0; i < 3 && inside(tx, ty, 26); i++) { tx = clampX(tx + rr(-70, 70), g); ty = clampY(ty + rr(-60, 60), g); }
+    c.tx = tx; c.ty = ty;
     c.t0 = performance.now();
     c.dur = dur || (chance(.18) ? rr(1500, 2900) : rr(380, 1350));
     c.bow = rr(-26, 26);
@@ -1217,11 +1221,21 @@ function initAuthArt() {
     c.moving = true;
     c.onDone = done || null;
   }
-  const moveTo = (c, x, y, dur) => new Promise(res => startMove(c, x, y, dur, res));
+  const moveTo = (c, x, y, dur, wide) => new Promise(res => startMove(c, x, y, dur, res, wide));
+
+  // a note is never allowed to sit on a cursor, so the cursors keep out of their boxes
+  const noteBoxes = () => [...notes].filter(n => n.el.isConnected && n.el.style.left)
+    .map(n => ({ x: parseFloat(n.el.style.left), y: parseFloat(n.el.style.top), w: n.el.offsetWidth, h: n.el.offsetHeight }));
+  const inside = (x, y, pad) => noteBoxes().some(o => x > o.x - pad && x < o.x + o.w + pad && y > o.y - pad && y < o.y + o.h + pad);
 
   function wanderTarget(g, c) {
-    if (chance(.2)) { const o = c === HC ? AC : HC; return { x: o.x + rr(-110, 110), y: o.y + rr(-80, 80) }; }
-    if (chance(.25)) return { x: rr(g.x1, g.x1 + 90), y: rr(g.y1, g.y2) };
+    for (let i = 0; i < 6; i++) {
+      let t;
+      if (chance(.2)) { const o = c === HC ? AC : HC; t = { x: o.x + rr(-110, 110), y: o.y + rr(-80, 80) }; }
+      else if (chance(.25)) t = { x: rr(g.x1, g.x1 + 90), y: rr(g.y1, g.y2) };
+      else t = { x: rr(g.x1, g.x2), y: rr(g.y1, g.y2) };
+      if (!inside(t.x, t.y, 30)) return t;
+    }
     return { x: rr(g.x1, g.x2), y: rr(g.y1, g.y2) };
   }
 
@@ -1255,16 +1269,28 @@ function initAuthArt() {
     notes.forEach(n => { if (n._type) clearInterval(n._type); if (n.el.parentNode) n.el.remove(); });
     notes.clear();
   }
-  function say(who, text, at, hold) {
+  function say(who, text, c, hold) {
     if (!text) return null;
     const g = geo();
+    const o = c === HC ? AC : HC;
     const el = document.createElement('div');
     el.className = 'art-note ' + (who === 'agent' ? 'n-agent' : 'n-human');
     el.innerHTML = '<span class="who">' + (who === 'agent' ? 'Kasto AI' : (isEN() ? 'Dengo' : 'دِنجو')) + '</span><span class="tx"></span>';
     stage.append(el);
     const w = el.offsetWidth, h = el.offsetHeight;
-    const x = Math.max(g.bx + 10, Math.min(at.x + 16, g.bx + g.panelW - w - 12));
-    const y = Math.max(12, Math.min(at.y + 26, g.H - h - 14));
+    const CW = 26, CH = 50;                       // the cursor's arrow plus its tag
+    const xMin = g.bx + 10, xMax = g.bx + g.panelW - w - 12;
+    const roomBelow = g.H - 12 - (c.y + CH + 8), roomAbove = c.y - 10 - h;
+    let x = c.x + 14, y = roomBelow >= h || roomBelow >= roomAbove ? c.y + CH + 8 : c.y - h - 10;
+    if (x > xMax) x = c.x - w - 14;
+    x = Math.max(xMin, Math.min(x, xMax));
+    y = Math.max(10, Math.min(y, g.H - h - 12));
+    // and never on the other cursor either
+    const hits = (a, b) => !(a + w < o.x || a > o.x + CW || b + h < o.y || b > o.y + CH);
+    if (hits(x, y)) {
+      const below = y + h + 12;
+      y = below + h < g.H - 12 ? below : Math.max(10, y - h - 12);
+    }
     el.style.left = Math.round(x) + 'px';
     el.style.top = Math.round(y) + 'px';
     const tx = el.querySelector('.tx');
@@ -1289,15 +1315,34 @@ function initAuthArt() {
 
   const P = (ar, en) => [ar, en];
   const LINES = {
-    h2a: [P('اللينك جاهز؟', 'Link ready?'), P('افتح لي الكانفس', 'Open the canvas for me'), P('بلاش توسّع البانل', 'Stop widening the panel'),
-          P('الفورم زي ما هو', 'Leave the form as it is'), P('استنى، بكتب الباسورد', 'One sec, typing my password'), P('ابعتهولي على الإيميل', 'Send it to my inbox')],
-    a2h: [P('تمام، عملتها', 'Done, on it'), P('من عيني', 'Right away'), P('أهو جاهز', 'It is ready'), P('زي ما تحب', 'As you like'),
-          P('استلمت', 'Got it'), P('ثانية واحدة', 'One second')],
-    aInit: [P('شايف البانل؟', 'See the panel?'), P('الكانفس مستنيك', 'The canvas is waiting'), P('لو محتاج نوت، أنا هنا', 'Need a note? I am here'),
-            P('جهّزت غرفة المراجعة', 'Review room is ready')],
-    hLazy: [P('ماشي، بعد شوية', 'Fine, in a bit'), P('سيبني أكتب الأول', 'Let me finish typing'), P('أيوه أيوه', 'Yeah, yeah'), P('هشوفه حالاً', 'Looking at it now')],
-    visit: [P('لو محتاج مساعدة، أنا هنا', 'Need a hand? I am right here'), P('التسجيل دقيقة واحدة', 'Signup takes a minute'),
-            P('بنبني غرفة مراجعة كاملة', 'We are building a full review room'), P('ابعتلي وأنا أجهّزلك دعوة', 'Ask me and I will set up your invite')]
+    // the human asks, the agent answers
+    h2a: [P('اللينك جاهز؟', 'Is the link ready?'),
+          P('افتحلي الكانفس', 'Open the canvas for me'),
+          P('بلاش توسّع البانل', "Don't widen the panel"),
+          P('سيب الفورم زي ما هو', 'Leave the form as it is'),
+          P('استنى، بكتب الباسورد', 'One sec, typing my password'),
+          P('ابعتهولي على الإيميل', 'Send it to my email')],
+    a2h: [P('تمام، عملتها', 'Done, on it'),
+          P('من عينيّ', 'Right away'),
+          P('أهو جاهز', "It's ready"),
+          P('زي ما تحب', 'As you like'),
+          P('استلمت', 'Got it'),
+          P('ثانية واحدة', 'One second')],
+    // the agent starts the conversation
+    aInit: [P('الكانفس مستنيك', 'The canvas is waiting for you'),
+            P('غرفة المراجعة جاهزة', 'The review room is ready'),
+            P('البنود والتاسكات في مكان واحد', 'Items and tasks, one place'),
+            P('جرّب الكانفس بعد التسجيل', 'Try the canvas after signup')],
+    // the human answers late, or not at all
+    hLazy: [P('ماشي، بعد شوية', 'Fine, in a bit'),
+            P('سيبني أكتب الأول', 'Let me finish typing first'),
+            P('أيوه أيوه', 'Yeah, yeah'),
+            P('هشوفه حالاً', "I'll look now")],
+    // and when the visitor goes quiet, they talk to the visitor
+    visit: [P('لو محتاج مساعدة، أنا هنا', "Need a hand? I'm right here"),
+            P('التسجيل دقيقة واحدة', 'Signup takes a minute'),
+            P('غرفة مراجعة لفريقك كله', 'A review room for your whole team'),
+            P('ابعتلي وأنا أجهّزلك دعوة', "Ask me and I'll set up your invite")]
   };
   const pickPair = list => { const p = pick(list); return isEN() ? p[1] : p[0]; };
 
@@ -1314,13 +1359,13 @@ function initAuthArt() {
     await moveTo(HC, g.x1 + rr(10, 140), rr(g.y1 + 30, g.y2 - 30), rr(500, 1100));
     if (!alive()) { HC.busy = AC.busy = false; return; }
     nudgeClick(HC);
-    say('human', pickPair(LINES.h2a), { x: HC.x, y: HC.y });
+    say('human', pickPair(LINES.h2a), HC);
     // the agent answers fast: the human is the one in charge here
     await wait(rr(320, 1000));
     if (!alive()) { HC.busy = AC.busy = false; return; }
     await moveTo(AC, HC.x + rr(40, 120), HC.y + rr(40, 100), rr(360, 700));
     nudgeClick(AC);
-    say('agent', pickPair(LINES.a2h), { x: AC.x, y: AC.y }, rr(1800, 3200));
+    say('agent', pickPair(LINES.a2h), AC, rr(1800, 3200));
     HC.busy = AC.busy = false;
   }
 
@@ -1330,14 +1375,14 @@ function initAuthArt() {
     await moveTo(AC, rr(g.x1 + 30, g.x2), rr(g.y1, g.y2), rr(500, 1200));
     if (!alive()) { AC.busy = false; return; }
     nudgeClick(AC);
-    say('agent', pickPair(LINES.aInit), { x: AC.x, y: AC.y });
+    say('agent', pickPair(LINES.aInit), AC);
     const reply = chance(.35);
     await wait(rr(4200, 11000));
     if (reply && alive()) {
       HC.busy = true;
       await moveTo(HC, AC.x + rr(-30, 90), AC.y + rr(-70, 60), rr(600, 1400));
       nudgeClick(HC);
-      say('human', pickPair(LINES.hLazy), { x: HC.x, y: HC.y });
+      say('human', pickPair(LINES.hLazy), HC);
       HC.busy = false;
     }
     AC.busy = false;
@@ -1352,6 +1397,73 @@ function initAuthArt() {
       moveTo(AC, px + rr(-50, 50), py + rr(-40, 40), rr(700, 1600))
     ]);
     await wait(rr(500, 1800));
+    HC.busy = AC.busy = false;
+  }
+
+  /* ---------- grabbing the real things on the panel ---------- */
+  const touched = new Set();
+  const dragTargets = () => [...document.querySelectorAll('.auth-art h1, .auth-art p, .auth-art .art-list li, .auth-art .brand-row')]
+    .filter(el => { const b = el.getBoundingClientRect(); return b.width > 40 && b.height > 12; });
+  let lastDragEl = null;
+
+  function resetTouched() {
+    touched.forEach(el => { el.style.transform = ''; el.style.transition = ''; el.style.willChange = ''; });
+    touched.clear();
+  }
+
+  // the element and the cursor move together, so it reads as a real drag
+  function dragEl(el, c, gx, gy, dx, dy, sc, dur) {
+    return new Promise(res => {
+      touched.add(el);
+      el.style.willChange = 'transform';
+      const t0 = performance.now();
+      const tick = () => {
+        const t = Math.min(1, (performance.now() - t0) / dur);
+        const e = E.inOutCubic(t);
+        el.style.transform = 'translate(' + (dx * e).toFixed(1) + 'px,' + (dy * e).toFixed(1) + 'px) scale(' + (1 + (sc - 1) * e).toFixed(3) + ')';
+        c.x = gx + dx * e; c.y = gy + dy * e;
+        if (t < 1 && alive()) requestAnimationFrame(tick); else res();
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+
+  async function elementDragScene() {
+    const list = dragTargets().filter(el => el !== lastDragEl && !el.matches(':hover'));
+    if (!list.length) return;
+    const el = pick(list);
+    lastDragEl = el;
+    const ar = auth.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const g = geo();
+    // grab it where a hand would: near its right edge for RTL copy, its middle otherwise
+    const grabX = (el.classList.contains('brand-row') ? r.left + r.width * .35 : r.right - Math.min(70, r.width * .28)) - ar.left;
+    const grabY = r.top - ar.top + r.height * rr(.3, .7);
+    const dx = rr(-34, 34), dy = rr(-26, 26), sc = rr(.92, 1.07);
+    HC.busy = true; AC.busy = true;
+    await moveTo(HC, grabX, grabY, rr(700, 1300), true);
+    if (!alive()) { HC.busy = AC.busy = false; return; }
+    HC.scale = .9; await wait(rr(120, 260));
+    await dragEl(el, HC, grabX, grabY, dx, dy, sc, rr(800, 1800));
+    HC.scale = 1;
+    await wait(rr(500, 1500));
+    if (!alive()) { resetTouched(); HC.busy = AC.busy = false; return; }
+    // and put it back exactly where it was, at a different speed than the drag
+    const back = performance.now(), dur = rr(600, 1600);
+    await new Promise(res => {
+      const tick = () => {
+        const t = Math.min(1, (performance.now() - back) / dur);
+        const e = E.outQuart(t);
+        el.style.transform = 'translate(' + (dx * (1 - e)).toFixed(1) + 'px,' + (dy * (1 - e)).toFixed(1) + 'px) scale(' + (1 + (sc - 1) * (1 - e)).toFixed(3) + ')';
+        HC.x = grabX + dx * (1 - e); HC.y = grabY + dy * (1 - e);
+        if (t < 1 && alive()) requestAnimationFrame(tick); else res();
+      };
+      requestAnimationFrame(tick);
+    });
+    el.style.transform = '';
+    el.style.willChange = '';
+    touched.delete(el);
+    await wait(rr(200, 700));
     HC.busy = AC.busy = false;
   }
 
@@ -1404,12 +1516,12 @@ function initAuthArt() {
     await moveTo(HC, g.bx + rr(10, 70), g.H * rr(.55, .8), rr(700, 1300));
     if (!alive()) { HC.busy = false; return; }
     nudgeClick(HC);
-    say('human', pickPair(LINES.visit), { x: HC.x, y: HC.y }, rr(3600, 5200));
+    say('human', pickPair(LINES.visit), HC, rr(3600, 5200));
     await wait(rr(1400, 2800));
     if (!alive()) { HC.busy = false; return; }
     AC.busy = true;
     await moveTo(AC, HC.x + rr(30, 90), HC.y - rr(30, 90), rr(500, 1000));
-    say('agent', pickPair(LINES.a2h), { x: AC.x, y: AC.y }, rr(2600, 3800));
+    say('agent', pickPair(LINES.a2h), AC, rr(2600, 3800));
     HC.busy = AC.busy = false;
   }
 
@@ -1417,10 +1529,10 @@ function initAuthArt() {
     dirTimer = null;
     if (!alive()) return;
     const r = rnd();
-    const p = r < .5 ? humanSpeaks() : r < .8 ? agentSpeaks() : r < .94 ? driftScene() : resizeScene();
+    const p = r < .52 ? elementDragScene() : r < .7 ? humanSpeaks() : r < .82 ? agentSpeaks() : r < .94 ? driftScene() : resizeScene();
     Promise.resolve(p).catch(() => { }).then(() => {
       if (!alive()) return;
-      dirTimer = setTimeout(nextAct, rr(2400, 7000));
+      dirTimer = setTimeout(nextAct, rr(1200, 3400));
     });
   }
 
@@ -1469,13 +1581,14 @@ function initAuthArt() {
   boot();
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden && running && !raf && alive()) raf = requestAnimationFrame(loop);
+    if (document.hidden) resetTouched();
+    else if (running && !raf && alive()) raf = requestAnimationFrame(loop);
   });
   // the screen is still hidden when this runs at boot, so start (or stop) with it
   try {
     new MutationObserver(() => {
       if (!auth.hidden) boot();
-      else { running = false; clearNotes(); }
+      else { running = false; clearNotes(); resetTouched(); }
     }).observe(auth, { attributes: true, attributeFilter: ['hidden'] });
   } catch { }
   if (reduce.addEventListener) reduce.addEventListener('change', () => { if (reduce.matches) { running = false; clearNotes(); human.style.opacity = '0'; agent.style.opacity = '0'; setW(F0); } else boot(); });
