@@ -451,10 +451,18 @@ function renderProject(v) {
     '</div>' +
     '<div class="proj-tabs">' +
       [['canvas', T('tab_canvas'), T('tab_canvas')], ['tasks', T('tab_tasks'), T('tab_tasks')], ['activity', T('tab_activity'), T('tab_activity_s')], ['fields', T('tab_fields'), T('tab_fields')], ['integrations', T('tab_integrations'), T('tab_integrations_s')], ['members', T('tab_members'), T('tab_members_s')]]
-        .map(([k, full, short]) => '<button data-tab="' + k + '" class="' + (S.tab === k ? 'on' : '') + '"><span class="tl-full">' + full + '</span><span class="tl-short">' + short + '</span></button>').join('') +
+        .map(([k, full, short]) => '<button data-tab="' + k + '" data-short="' + short + '" class="' + (S.tab === k ? 'on' : '') + '">' + full + '</button>').join('') +
     '</div>';
   v.append(head);
   const tabsEl = head.querySelector('.proj-tabs');
+  // fit all six tabs on narrow phones: measure real overflow, then fall back to short labels
+  if (tabsEl) {
+    tabsEl.style.overflowX = 'hidden';
+    if (tabsEl.scrollWidth > tabsEl.clientWidth + 2) {
+      tabsEl.querySelectorAll('button[data-short]').forEach(b => { b.textContent = b.dataset.short; });
+    }
+    if (tabsEl.scrollWidth > tabsEl.clientWidth + 2) tabsEl.style.overflowX = 'auto';
+  }
   const onTab = head.querySelector('.proj-tabs button.on');
   if (tabsEl && onTab && tabsEl.scrollWidth > tabsEl.clientWidth + 4) {
     tabsEl.scrollLeft = Math.max(0, onTab.offsetLeft - 12);
