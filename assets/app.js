@@ -1723,6 +1723,7 @@ function renderTasksTab(v) {
     host.innerHTML = '';
     host.classList.toggle('board-wrap', TV.mode === 'board');
     if (TV.mode === 'board') return renderBoard(host);
+    if (TV.mode === 'today' && typeof renderAltView === 'function') { host.append(renderAltView('today')); return; }
     if (TV.mode === 'calendar' && typeof renderAltView === 'function') { host.append(renderAltView('calendar')); return; }
     if (TV.mode === 'timeline') return renderTimeline(host);
     const list = el('div', 'lv');
