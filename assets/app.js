@@ -6,6 +6,7 @@ const CFG = {
 const S = {
   session: null, me: null, projects: [], project: null,
   items: [], tasks: [], members: [], agents: [], notes: [], feed: [],
+  notifs: [], mentions: [],
   view: 'home', tab: 'canvas', counts: {}, joinState: null
 };
 
@@ -114,17 +115,19 @@ async function loadProject(id) {
   S.project = S.projects.find(p => p.id === id) || S.project;
   if (!S.project) return;
   const pid = S.project.id;
-  const [items, tasks, members, agents, notes] = await Promise.all([
+  const [items, tasks, members, agents, notes, mentions] = await Promise.all([
     api('/rest/v1/items?select=*&project_id=eq.' + pid + '&order=key.asc&limit=400'),
     api('/rest/v1/tasks?select=*,assignee:assignee_id(id,display_name,handle,kind)&project_id=eq.' + pid + '&order=created_at.desc&limit=100'),
     api('/rest/v1/project_members?select=role,profile:profile_id(id,display_name,handle,kind)&project_id=eq.' + pid),
     api('/rest/v1/profiles?select=id,display_name,handle,kind&kind=eq.agent&order=created_at.desc'),
-    api('/rest/v1/notes?select=*,author:author_id(id,display_name,handle,kind),replies:note_replies(*,author:author_id(id,display_name,handle,kind))&project_id=eq.' + pid + '&order=created_at.asc&limit=120&note_replies.order=created_at.asc')
+    api('/rest/v1/notes?select=*,author:author_id(id,display_name,handle,kind),replies:note_replies(*,author:author_id(id,display_name,handle,kind))&project_id=eq.' + pid + '&order=created_at.asc&limit=120&note_replies.order=created_at.asc'),
+    api('/rest/v1/mentions?select=*,actor:actor_id(id,display_name,handle,kind),target:target_id(id,display_name,handle,kind)&project_id=eq.' + pid + '&order=created_at.desc&limit=40').catch(() => [])
   ]);
   S.items = items || []; S.tasks = tasks || [];
   S.members = (members || []).map(m => ({ ...m.profile, role: m.role }));
   S.agents = agents || [];
   S.notes = notes || [];
+  S.mentions = mentions || [];
   S.feed = buildFeed();
 }
 
@@ -133,7 +136,8 @@ function buildFeed() {
   const rows = [
     ...S.notes.map(n => ({ at: n.created_at, who: n.author, kind: 'note', text: n.body, item: byItem.get(n.item_id) || null })),
     ...S.notes.flatMap(n => (n.replies || []).map(r => ({ at: r.created_at, who: r.author, kind: 'reply', text: r.body, item: byItem.get(n.item_id) || null }))),
-    ...S.tasks.map(t => ({ at: t.created_at, who: t.assignee, kind: 'task', text: t.title, status: t.status }))
+    ...S.tasks.map(t => ({ at: t.created_at, who: t.assignee, kind: 'task', text: t.title, status: t.status })),
+    ...(S.mentions || []).map(m => ({ at: m.created_at, who: m.actor, kind: 'mention', text: '@' + ((m.target && (m.target.handle || m.target.display_name)) || ''), href: m.href }))
   ].filter(x => x.at);
   return rows.sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 40);
 }
@@ -260,7 +264,7 @@ function paintLiveList(list) {
   if (!S.feed.length) { list.innerHTML = '<div class="live-empty">لسه مفيش نشاط في المشروع ده. أول نوت أو تاسك هيظهر هنا.</div>'; return; }
   list.innerHTML = S.feed.slice(0, 14).map(f => {
     const w = f.who || {};
-    const verb = f.kind === 'note' ? 'كتب نوت' : f.kind === 'reply' ? 'رد على نوت' : f.kind === 'task' ? 'اتكلّف بتاسك' : 'عمل حركة';
+    const verb = f.kind === 'note' ? 'كتب نوت' : f.kind === 'reply' ? 'رد على نوت' : f.kind === 'task' ? 'اتكلّف بتاسك' : f.kind === 'mention' ? 'منشن' : 'عمل حركة';
     return '<div class="live-row"><span class="av ' + (w.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(w.display_name)) + '</span>' +
       '<div><div class="live-txt"><b>' + esc(w.display_name || 'النظام') + '</b> ' + verb + (f.text ? ': ' + esc(String(f.text).slice(0, 90)) : '') + '</div>' +
       '<div class="live-time">' + when(f.at) + '</div></div></div>';
@@ -307,7 +311,7 @@ function renderActivityTab(v) {
     const row = el('div', 'item-card');
     row.innerHTML = '<div class="row"><span class="avatar sm ' + (w.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(w.display_name)) + '</span>' +
       '<div style="flex:1"><b style="font-size:13.5px">' + esc(w.display_name || 'النظام') + '</b> <span class="muted">' +
-      (f.kind === 'note' ? 'كتب نوت' : f.kind === 'reply' ? 'رد' : 'اتكلّف بتاسك') + '</span>' +
+      (f.kind === 'note' ? 'كتب نوت' : f.kind === 'reply' ? 'رد' : f.kind === 'mention' ? 'منشن' : 'اتكلّف بتاسك') + '</span>' +
       (f.text ? '<div class="muted" style="font-size:13px">' + esc(String(f.text).slice(0, 160)) + '</div>' : '') + '</div>' +
       '<span class="muted" style="font-size:11.5px">' + when(f.at) + '</span></div>';
     list.append(row);
@@ -452,13 +456,22 @@ function paintItem(id) {
     '<form class="note-form" id="noteForm"><textarea id="noteText" rows="2" placeholder="اكتب نوت… (Ctrl+Enter يحفظ)"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">حفظ</button></form>';
   $('#backList').onclick = () => paintItemsList();
   const form = $('#noteForm');
-  form.onsubmit = async (e) => { e.preventDefault(); const body = $('#noteText').value.trim(); if (!body) return; await addNote(i.id, body); paintItem(i.id); };
+  const nta = $('#noteText'); if (nta) attachMentions(nta);
+  form.onsubmit = async (e) => {
+    e.preventDefault(); const body = nta.value.trim(); if (!body) return;
+    const row = await addNote(i.id, body);
+    if (row) await saveMentions(nta, { kind: 'note', id: row.id, href: '#/p/' + (S.project ? S.project.slug : '') + '/canvas?i=' + i.id });
+    paintItem(i.id);
+  };
   $('#noteText').onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') form.requestSubmit(); };
+  b.querySelectorAll('.reply-form input').forEach(inp => attachMentions(inp));
   b.querySelectorAll('[data-reply]').forEach(btn => btn.onclick = async () => {
     const nid = btn.getAttribute('data-reply');
     const input = document.getElementById('reply-' + nid);
     const body = (input.value || '').trim(); if (!body) return;
-    await addReply(nid, body); paintItem(i.id);
+    await addReply(nid, body);
+    await saveMentions(input, { kind: 'reply', id: nid, href: '#/p/' + (S.project ? S.project.slug : '') + '/canvas?i=' + i.id });
+    paintItem(i.id);
   });
 }
 
@@ -471,19 +484,21 @@ function noteCard(n) {
   }).join('');
   return '<div class="note"><div class="note-h"><span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' +
     '<b>' + esc(a.display_name || '؟') + '</b><span class="muted" style="margin-inline-start:auto">' + when(n.created_at) + '</span></div>' +
-    '<div class="note-b">' + esc(n.body) + '</div>' +
+    '<div class="note-b">' + rich(n.body) + '</div>' +
     (replies ? '<div class="replies">' + replies + '</div>' : '') +
     '<div class="reply-form"><input id="reply-' + n.id + '" placeholder="رد…"><button class="btn sm" data-reply="' + n.id + '">رد</button></div></div>';
 }
 
 async function addNote(itemId, body) {
-  await api('/rest/v1/notes', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify([{ project_id: S.project.id, item_id: itemId, body, author_id: S.me.id, page: 'canvas' }]) });
+  const rows = await api('/rest/v1/notes', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify([{ project_id: S.project.id, item_id: itemId, body, author_id: S.me.id, page: 'canvas' }]) });
   await api('/rest/v1/item_events', { method: 'POST', body: JSON.stringify([{ item_id: itemId, actor_id: S.me.id, type: 'note', payload: { body } }]) });
   await refreshProject();
+  return rows && rows[0];
 }
 async function addReply(noteId, body) {
-  await api('/rest/v1/note_replies', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify([{ note_id: noteId, author_id: S.me.id, body }]) });
+  const rows = await api('/rest/v1/note_replies', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify([{ note_id: noteId, author_id: S.me.id, body }]) });
   await refreshProject();
+  return rows && rows[0];
 }
 
 async function refreshProject() {
@@ -589,6 +604,157 @@ function modalProject() {
   };
 }
 
+
+/* ---------- mentions ---------- */
+function mentionPeople() {
+  const map = new Map();
+  (S.members || []).forEach(m => map.set(m.id, { id: m.id, name: m.display_name, handle: m.handle, kind: m.kind }));
+  (S.agents || []).forEach(a => { if (!map.has(a.id)) map.set(a.id, { id: a.id, name: a.display_name, handle: a.handle, kind: a.kind }); });
+  return [...map.values()].filter(p => p.id !== (S.me && S.me.id));
+}
+function handleOf(p) { return String(p && (p.handle || p.name) || '').replace(/\s+/g, ''); }
+function rxEsc(t) { return String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+function rich(text, href) {
+  let h = esc(text);
+  mentionPeople().forEach(p => {
+    const hd = handleOf(p); if (!hd) return;
+    const re = new RegExp('@' + rxEsc(hd) + '(?![\\w])', 'g');
+    h = h.replace(re, '<span class="mention"' + (href ? ' data-href="' + esc(href) + '"' : '') + '>@' + esc(hd) + '</span>');
+  });
+  return h;
+}
+
+function attachMentions(ta) {
+  if (!ta || ta._mp) return ta;
+  ta._picked = ta._picked || [];
+  const box = el('div', 'mention-picker'); box.hidden = true; document.body.append(box);
+  const st = { items: [], idx: 0, at: -1 };
+  const anchor = () => {
+    const r = ta.getBoundingClientRect();
+    const w = Math.min(300, window.innerWidth - 16);
+    let left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
+    box.style.width = w + 'px'; box.style.left = left + 'px'; box.style.top = (r.bottom + 6) + 'px';
+  };
+  const close = () => { box.hidden = true; st.at = -1; };
+  const paint = () => {
+    if (!st.items.length) { box.innerHTML = '<div class="mp-empty">مفيش حد بالاسم ده</div>'; box.hidden = false; anchor(); return; }
+    box.innerHTML = st.items.map((p, i) => '<button type="button" class="mp-row ' + (i === st.idx ? 'on' : '') + '" data-i="' + i + '">' +
+      '<span class="avatar sm ' + (p.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(p.name)) + '</span>' +
+      '<span class="mp-name">' + esc(p.name || '') + '</span><span class="mp-h">@' + esc(handleOf(p)) + '</span>' +
+      (p.kind === 'agent' ? '<span class="badge warn">وكيل</span>' : '') + '</button>').join('');
+    box.hidden = false; anchor();
+  };
+  const open = (q, at) => {
+    st.at = at; st.idx = 0;
+    const ql = q.toLowerCase();
+    st.items = mentionPeople().filter(p => String(p.name || '').toLowerCase().includes(ql) || handleOf(p).toLowerCase().includes(ql)).slice(0, 6);
+    paint();
+  };
+  const choose = (p) => {
+    const v = ta.value, caret = ta.selectionStart;
+    const ins = '@' + handleOf(p) + ' ';
+    ta.value = v.slice(0, st.at) + ins + v.slice(caret);
+    const pos = st.at + ins.length;
+    ta.setSelectionRange(pos, pos); ta.focus();
+    if (!ta._picked.some(x => x.id === p.id)) ta._picked.push(p);
+    close();
+  };
+  ta.addEventListener('input', () => {
+    const v = ta.value, caret = ta.selectionStart;
+    const m = /@([^\s@]{0,24})$/.exec(v.slice(0, caret));
+    if (!m) return close();
+    open(m[1], caret - m[1].length - 1);
+  });
+  ta.addEventListener('keydown', (e) => {
+    if (box.hidden) return;
+    if (e.key === 'ArrowDown') { e.preventDefault(); st.idx = Math.min(st.items.length - 1, st.idx + 1); paint(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); st.idx = Math.max(0, st.idx - 1); paint(); }
+    else if (e.key === 'Enter' || e.key === 'Tab') { if (st.items[st.idx]) { e.preventDefault(); e.stopPropagation(); choose(st.items[st.idx]); } }
+    else if (e.key === 'Escape') { e.preventDefault(); close(); }
+  });
+  box.addEventListener('mousedown', (e) => {
+    const b = e.target.closest('.mp-row'); if (!b) return;
+    e.preventDefault(); const p = st.items[+b.dataset.i]; if (p) choose(p);
+  });
+  ta.addEventListener('blur', () => setTimeout(close, 200));
+  ta._mp = box;
+  return ta;
+}
+
+async function saveMentions(ta, ctx) {
+  const picked = (ta && ta._picked) || [];
+  if (!picked.length || !S.project || !S.me) return;
+  const rows = picked.map(p => ({ project_id: S.project.id, source_kind: ctx.kind, source_id: ctx.id, target_id: p.id, actor_id: S.me.id, href: ctx.href }));
+  try { await api('/rest/v1/mentions', { method: 'POST', body: JSON.stringify(rows) }); } catch (e) { }
+  ta._picked = [];
+}
+
+/* ---------- notifications ---------- */
+async function loadNotifs() {
+  if (!S.me) return;
+  const before = unreadCount();
+  try {
+    S.notifs = await api('/rest/v1/notifications?select=*,actor:actor_id(id,display_name,handle,kind)&profile_id=eq.' + S.me.id + '&order=created_at.desc&limit=30') || [];
+  } catch { S.notifs = S.notifs || []; }
+  paintBell();
+  if (unreadCount() > before) toast('وصلتك إشارة جديدة');
+}
+function unreadCount() { return (S.notifs || []).filter(n => !n.read_at).length; }
+
+function paintBell() {
+  const b = $('#bellBtn'); if (!b) return;
+  let dot = b.querySelector('.bell-dot');
+  const c = unreadCount();
+  if (c > 0) { if (!dot) { dot = el('span', 'bell-dot'); b.append(dot); } dot.textContent = c > 9 ? '9+' : String(c); }
+  else if (dot) dot.remove();
+  const pop = $('#notifPop');
+  if (pop && !pop.hidden) paintNotifPanel();
+}
+
+function notifHref(n) {
+  if (n.href) return n.href;
+  const p = (S.projects || []).find(x => x.id === n.project_id);
+  return p ? '#/p/' + p.slug : '#/projects';
+}
+
+function paintNotifPanel() {
+  const pop = $('#notifPop'); if (!pop) return;
+  if (!S.notifs.length) { pop.innerHTML = '<div class="np-h">الإشعارات</div><div class="np-empty">مفيش إشعارات لسه. لما حد يعمل منشن ليك هيظهر هنا.</div>'; return; }
+  pop.innerHTML = '<div class="np-h"><span>الإشعارات</span><span class="np-count">' + unreadCount() + ' جديد</span></div>' +
+    S.notifs.map(n => {
+      const a = n.actor || {};
+      return '<button class="np-row ' + (n.read_at ? '' : 'unread') + '" data-nid="' + n.id + '" data-href="' + esc(notifHref(n)) + '">' +
+        '<span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' +
+        '<span class="np-txt"><b>' + esc(a.display_name || 'النظام') + '</b> ' + esc(n.body || 'منشنك') + '<i>' + when(n.created_at) + '</i></span>' +
+        (n.read_at ? '' : '<span class="np-dot"></span>') + '</button>';
+    }).join('');
+  pop.querySelectorAll('[data-nid]').forEach(btn => btn.onclick = async () => {
+    const id = btn.dataset.nid, href = btn.dataset.href;
+    const n = S.notifs.find(x => x.id === id);
+    if (n && !n.read_at) {
+      n.read_at = new Date().toISOString(); paintBell();
+      api('/rest/v1/notifications?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ read_at: n.read_at }) }).catch(() => { });
+    }
+    pop.hidden = true;
+    if (href) location.hash = href.replace(/^#/, '');
+  });
+}
+
+function toggleNotifPop(force) {
+  const pop = $('#notifPop'); if (!pop) return;
+  pop.hidden = force == null ? !pop.hidden : !force;
+  if (!pop.hidden) paintNotifPanel();
+}
+
+function focusNote(id) {
+  const card = document.querySelector('[data-note="' + id + '"]');
+  if (!card) return;
+  card.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+  card.classList.add('flash');
+  setTimeout(() => card.classList.remove('flash'), 2400);
+}
+
 /* ---------- invite join ---------- */
 function pendingInvite() { try { return localStorage.getItem('kasto.invite') || ''; } catch { return ''; } }
 function setPendingInvite(t) { try { if (t) localStorage.setItem('kasto.invite', t); else localStorage.removeItem('kasto.invite'); } catch { } }
@@ -654,7 +820,9 @@ function renderJoinState(v) {
 /* ---------- router ---------- */
 async function route() {
   const h = location.hash || '#/';
-  const head = h.replace(/^#\/?/, '').split('/').filter(Boolean);
+  const qs = h.split('?')[1] || '';
+  const qp = new URLSearchParams(qs);
+  const head = h.split('?')[0].replace(/^#\/?/, '').split('/').filter(Boolean);
   if (head[0] === 'join' && head[1]) return joinFlow(head[1]);
   if (!S.session) return showAuth();
   const parts = head;
@@ -666,6 +834,8 @@ async function route() {
     if (!p) { S.view = 'projects'; showApp(); render(); return; }
     await loadProject(p.id);
     S.view = 'home'; S.tab = tab; showApp(); render();
+    if (qp.get('i')) openItems(qp.get('i'));
+    else if (qp.get('n')) setTimeout(() => focusNote(qp.get('n')), 60);
     return;
   }
   await loadProjects();
@@ -731,7 +901,14 @@ async function route() {
   if (magicBtn) magicBtn.onclick = (e) => { e.preventDefault(); modalMagic(); };
   $('#inviteBtn').onclick = modalInvite;
   $('#whoBtn').onclick = () => { S.view = 'settings'; render(); };
-  $('#bellBtn').onclick = () => toast(S.feed.length ? S.feed.length + ' حدث جديد' : 'مفيش إشعارات جديدة');
+  $('#bellBtn').onclick = () => toggleNotifPop();
+  document.addEventListener('click', (e) => {
+    const pop = $('#notifPop');
+    if (!pop || pop.hidden) return;
+    if (e.target.closest('#notifPop') || e.target.closest('#bellBtn')) return;
+    pop.hidden = true;
+  });
+  setInterval(() => { if (document.visibilityState === 'visible' && S.me) loadNotifs(); }, 25000);
   $('#menuBtn').onclick = () => toggleSide(true);
   $('#scrim').onclick = () => { toggleSide(false); closeSlide(); };
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });

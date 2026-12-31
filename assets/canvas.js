@@ -86,7 +86,7 @@ const CANVAS = {
       card.dataset.note = n.id;
       const a = n.author || {};
       card.innerHTML = '<div class="cn-head"><span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' + esc(a.display_name || '؟') + '</div>' +
-        '<div class="cn-body">' + esc(n.body) + '</div>' +
+        '<div class="cn-body">' + rich(n.body) + '</div>' +
         '<div class="cn-foot">' + (n.item_id ? '<span class="badge">على بند</span>' : '') + '<span>' + when(n.created_at) + '</span>' + ((n.replies || []).length ? '<span class="cn-react">💬 ' + n.replies.length + '</span>' : '') + '</div>';
       card.onclick = (e) => { if (!this.moved) { if (n.item_id) openItems(n.item_id); else toast(n.body.slice(0, 120)); } };
       out.push(card);
@@ -319,13 +319,16 @@ const CANVAS = {
       '<div class="cn-foot" style="justify-content:flex-end;gap:6px"><button class="btn ghost sm" data-cancel>إلغاء</button><button class="btn primary sm" data-save>حفظ</button></div>';
     this.layer.append(box);
     const ta = box.querySelector('textarea');
+    attachMentions(ta);
     ta.focus();
     box.querySelector('[data-cancel]').onclick = () => box.remove();
     box.querySelector('[data-save]').onclick = async () => {
       const body = ta.value.trim(); if (!body) return box.remove();
       box.remove();
       try {
-        await api('/rest/v1/notes', { method: 'POST', body: JSON.stringify([{ project_id: S.project.id, body, author_id: S.me.id, page: 'canvas', x, y }]) });
+        const rows = await api('/rest/v1/notes', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify([{ project_id: S.project.id, body, author_id: S.me.id, page: 'canvas', x, y }]) });
+        const note = rows && rows[0];
+        if (note) await saveMentions(ta, { kind: 'note', id: note.id, href: '#/p/' + S.project.slug + '/canvas?n=' + note.id });
         await refreshProject();
         toast('اتحفظ النوت');
       } catch (err) { toast('مش اتحفظ: ' + err.message); }
