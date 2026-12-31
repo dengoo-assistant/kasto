@@ -96,7 +96,8 @@ const EN = {
   'جاهز — مستني تاسك يتكلّف له': 'Ready — waiting for a task', 'لقطة من الموقع': 'Screenshot from the site',
   'متوقف': 'Paused', 'ملغية': 'Cancelled', 'منتهية': 'Expired',
   'بشر ووكلاء في نفس المشروع.': 'Humans and agents in one project.', '+ وكيل': '+ Agent',
-  'شيك ليست': 'Checklist', 'ضيف خطوة…': 'Add a step…', 'مفيش خطوات لسه.': 'No steps yet.', 'ضيف': 'Add',
+  'الأولوية': 'Priority', 'عالي': 'High', 'متوسط': 'Medium', 'منخفض': 'Low', 'بدون': 'None',
+  'تاجات': 'Tags', 'تاج جديد': 'new tag', 'شيك ليست': 'Checklist', 'ضيف خطوة…': 'Add a step…', 'مفيش خطوات لسه.': 'No steps yet.', 'ضيف': 'Add',
   'التكرار': 'Repeat', 'بدون تكرار': 'No repeat', 'كل يوم': 'Daily', 'كل أسبوع': 'Weekly', 'كل شهر': 'Monthly',
   'لما البند يخلص هيتعمل نسخة جديدة لوحدها': 'A fresh copy is created when this is marked done',
   'اكتب تعليق… اكتب @ لمنشن حد': 'Write a comment… type @ to mention', 'إرسال': 'Send',
@@ -254,7 +255,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '97';
+const APP_V = '99';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -573,7 +574,8 @@ function taskRow(t) {
   d.style.cursor = 'pointer';
   d.innerHTML = '<div class="spread"><h4>' + esc(t.title) + '</h4><span class="badge ' + (t.status === 'done' ? 'ok' : t.status === 'blocked' ? 'bad' : 'info') + '">' + statusLabel(t.status) + '</span></div>' +
     '<div class="item-meta">' + (a ? '<span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' + esc(a.display_name) : '<span>مش متكلّف</span>') +
-    (t.due_at ? ' · تسليم ' + new Date(t.due_at).toLocaleDateString('ar-EG') : '') + '</div>';
+    (t.due_at ? ' · تسليم ' + new Date(t.due_at).toLocaleDateString('ar-EG') : '') +
+    (t.priority ? ' · <span class="prio p' + t.priority + '">' + prioLabel(t.priority) + '</span>' : '') + '</div>';
   return d;
 }
 
@@ -657,6 +659,8 @@ function enableBoardDrag(board) {
 }
 
 /* ---------- recurring tasks ---------- */
+const PRIOS = [[3, 'عالي', 'High'], [2, 'متوسط', 'Medium'], [1, 'منخفض', 'Low']];
+const prioLabel = (n) => { const r = PRIOS.find(x => x[0] === n); return r ? (LANG === 'en' ? r[2] : r[1]) : ''; };
 const RECURS = [['', 'بدون تكرار'], ['daily', 'كل يوم'], ['weekly', 'كل أسبوع'], ['monthly', 'كل شهر']];
 const recursLabel = (r) => (RECURS.find(x => x[0] === r) || RECURS[0])[1];
 async function spawnRecurrence(t) {
@@ -699,6 +703,9 @@ async function openTask(id) {
     (t.body ? '<p class="td-body">' + esc(t.body) + '</p>' : '') +
     '<div class="td-status">' + [['open', 'جديد'], ['in_progress', 'شغال'], ['review', 'مراجعة'], ['done', 'خلص'], ['blocked', 'متوقف']].map(([k, l]) =>
       '<button class="seg' + (t.status === k ? ' on' : '') + '" data-tst="' + k + '">' + l + '</button>').join('') + '</div>' +
+    '<div class="td-prio"><span class="td-prio-lab">' + (LANG === 'en' ? 'Priority' : 'الأولوية') + '</span>' +
+      PRIOS.map(([n, ar, en]) => '<button class="seg' + ((t.priority || 0) === n ? ' on' : '') + '" data-prio="' + n + '">' + (LANG === 'en' ? en : ar) + '</button>').join('') +
+      '<button class="seg' + (!t.priority ? ' on' : '') + '" data-prio="0">' + (LANG === 'en' ? 'None' : 'بدون') + '</button></div>' +
     '<div class="td-rec"><label for="tdRec">التكرار</label><select id="tdRec">' +
       RECURS.map(([k, l]) => '<option value="' + k + '"' + ((t.recurrence || '') === k ? ' selected' : '') + '>' + l + '</option>').join('') +
     '</select><span class="muted" id="tdRecHint">' + (t.recurrence ? 'لما البند يخلص هيتعمل نسخة جديدة لوحدها' : '') + '</span></div>' +
@@ -732,6 +739,16 @@ async function openTask(id) {
     } catch (err) { toast('مش اتبعت: ' + err.message); }
     if (btn) btn.disabled = false;
   };
+  document.querySelectorAll('[data-prio]').forEach(b => b.onclick = async () => {
+    const val = Number(b.dataset.prio) || null;
+    try {
+      await api('/rest/v1/tasks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ priority: val }) });
+      t.priority = val;
+      document.querySelectorAll('[data-prio]').forEach(x => x.classList.toggle('on', Number(x.dataset.prio) === (val || 0)));
+      if (window.__repaintTasks) window.__repaintTasks();
+      toast(val ? 'الأولوية: ' + prioLabel(val) : 'اتشالت الأولوية');
+    } catch (err) { toast('مش اتحفظ: ' + err.message); }
+  });
   const recSel = $('#tdRec');
   if (recSel) recSel.onchange = async () => {
     const val = recSel.value || null;
@@ -1096,6 +1113,7 @@ function paintItemsList() {
     if (ITEMS.area && i.area !== ITEMS.area) return false;
     if (ITEMS.kind && i.kind !== ITEMS.kind) return false;
     if (ITEMS.deliver && !i.deliver) return false;
+    if (ITEMS.tag && !((i.tags || []).includes(ITEMS.tag))) return false;
     const q = ITEMS.q.trim();
     if (!q) return true;
     return (i.title + ' ' + (i.screen || '') + ' ' + i.key + ' ' + (i.num || '')).includes(q);
@@ -1125,6 +1143,7 @@ function paintItemsList() {
     '<div class="chips">' + chip('area', '', 'كل الأماكن') + chip('area', 'site', 'الموقع') + chip('area', 'dash', 'الداشبورد') +
       chip('kind', '', 'كل الأنواع') + KINDS.map(k => chip('kind', k, k)).join('') +
       '<button class="fchip' + (ITEMS.deliver ? ' on' : '') + '" data-f="deliver" data-v="1">للتسليم</button>' +
+      [...new Set(S.items.flatMap(x => x.tags || []))].slice(0, 8).map(t => chip('tag', t, '#' + t)).join('') +
       '<button class="fchip clear" data-clear="1">مسح الفلاتر</button></div>' +
     '<div class="sortseg">' + [['num', 'الترتيب'], ['sev', 'الخطورة'], ['status', 'الحالة']].map(([k, l]) =>
       '<button class="seg' + (ITEMS.sort === k ? ' on' : '') + '" data-sort="' + k + '">' + l + '</button>').join('') + '</div>' +
@@ -1134,7 +1153,8 @@ function paintItemsList() {
   rows.slice(0, 200).forEach(i => {
     const btn = el('button', 'ritem' + (ITEMS.sel === i.id ? ' on' : ''));
     btn.innerHTML = '<span class="ritem-num">' + esc(i.num || '—') + '</span><span><b>' + esc(i.title) + '</b>' +
-      '<span class="ritem-meta"><span class="dot ' + sevClass(i.sev) + '"></span>' + esc(i.sev || '—') + ' · ' + esc(i.kind) + ' · ' + esc(i.status) + dueChip(i) + '</span></span>';
+      '<span class="ritem-meta"><span class="dot ' + sevClass(i.sev) + '"></span>' + esc(i.sev || '—') + ' · ' + esc(i.kind) + ' · ' + esc(i.status) + dueChip(i) +
+      ((i.tags || []).length ? (i.tags || []).slice(0, 2).map(t => '<span class="tag">#' + esc(t) + '</span>').join('') : '') + '</span></span>';
     btn.onclick = () => paintItem(i.id);
     list.append(btn);
   });
@@ -1279,6 +1299,32 @@ async function paintEvents(itemId, host) {
   }).join('') + '</ol>';
 }
 
+function paintTags(i) {
+  const host = $('#tagHost');
+  if (!host) return;
+  const tags = i.tags || [];
+  host.innerHTML = '<span class="tag-lab">' + (LANG === 'en' ? 'Tags' : 'تاجات') + '</span>' +
+    tags.map(t => '<span class="tag">#' + esc(t) + '<button data-tagdel="' + esc(t) + '" aria-label="امسح">×</button></span>').join('') +
+    '<form class="tag-add" id="tagForm"><input id="tagInput" placeholder="' + (LANG === 'en' ? 'new tag' : 'تاج جديد') + '" maxlength="24" autocomplete="off"><button type="submit" class="tag-plus" aria-label="ضيف">+</button></form>';
+  const save = async (next) => {
+    try {
+      await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ tags: next }) });
+      i.tags = next; paintTags(i); paintItemsList();
+    } catch (e) { toast('مش اتحفظ: ' + e.message); }
+  };
+  host.querySelectorAll('[data-tagdel]').forEach(b => b.onclick = () => save(tags.filter(t => t !== b.dataset.tagdel)));
+  const f = $('#tagForm');
+  if (f) f.onsubmit = (e) => {
+    e.preventDefault();
+    const inp = $('#tagInput');
+    const v = (inp.value || '').trim().replace(/^#/, '').replace(/\s+/g, '-').toLowerCase();
+    if (!v) return;
+    inp.value = '';
+    if (tags.includes(v)) return;
+    save([...tags, v]);
+  };
+}
+
 async function paintChecks(i) {
   const host = $('#checkHost');
   if (!host) return;
@@ -1299,6 +1345,7 @@ async function paintChecks(i) {
       await api('/rest/v1/item_checks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ done: val }) });
       const r = rows.find(x => x.id === id); if (r) r.done = val;
       paintChecks(i);
+  paintTags(i);
     } catch (e) { cb.checked = !val; toast('مش اتحفظ: ' + e.message); }
   });
   host.querySelectorAll('[data-ckdel]').forEach(b => b.onclick = async () => {
@@ -1326,6 +1373,7 @@ function paintItem(id) {
   const ev = Array.isArray(i.ev) ? i.ev : [];
   b.innerHTML = '<div class="spread"><div><div class="muted" style="font-size:12px">بند ' + esc(i.num || '') + ' · ' + esc(i.key) + '</div><h3 style="font-size:16px;margin-top:2px">' + esc(i.title) + '</h3></div><button class="btn ghost sm" id="backList">→ القايمة</button></div>' +
     '<div class="row" style="gap:6px;flex-wrap:wrap;margin:10px 0 14px"><span class="badge ' + sevClass(i.sev) + '">' + esc(i.sev || '—') + '</span><span class="badge">' + esc(i.kind) + '</span><span class="badge">' + esc(i.area === 'site' ? 'الموقع' : 'الداشبورد') + '</span><span class="badge info">' + esc(i.status) + '</span></div>' +
+    '<div class="tag-box" id="tagHost"></div>' +
     '<div id="cfHost"></div>' +
     '<div class="due-row"><span class="due-lab">موعد التسليم</span><input type="date" id="dueInput" value="' + esc(i.due_at || '') + '">' + dueChip(i) + (i.due_at ? '<button class="btn ghost sm" id="dueClear">امسح</button>' : '') + '</div>' +
     '<div id="checkHost"></div>' +
