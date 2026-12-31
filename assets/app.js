@@ -2060,7 +2060,12 @@ function renderMembersTab(v) {
       '<div style="flex:1"><div style="font-weight:600">' + esc(m.display_name) + (m.kind === 'agent' ? ' <span class="live-ai">AI</span>' : '') + '</div>' +
       '<div class="muted" style="font-size:12.5px"><span class="handle">@' + esc(m.handle) + '</span>' + (on ? ' · <span class="on-txt">أونلاين</span>' : '') + '</div>' +
       '<div class="m-mail" data-mail="' + m.id + '">' + mailView(m) + '</div></div>' +
-      '<span class="badge ' + (m.kind === 'agent' ? 'warn' : 'info') + '">' + (m.kind === 'agent' ? 'وكيل' : roleLabel(m.role)) + '</span>' +
+      (m.kind === 'agent' ? '<span class="badge warn">وكيل</span>' :
+        (canManageRoles() && m.role !== 'owner'
+          ? '<select class="role-sel" data-role="' + m.id + '" title="دور ' + esc(m.display_name) + '">' +
+              ['admin', 'reviewer', 'viewer'].map(r => '<option value="' + r + '"' + ((m.role || 'viewer') === r ? ' selected' : '') + '>' + roleLabel(r) + '</option>').join('') +
+            '</select>'
+          : '<span class="badge info">' + roleLabel(m.role) + '</span>')) +
       '<button class="btn ghost sm spot-btn" data-spot="' + m.id + '" title="اتبع شغل ' + esc(m.display_name) + '">تتبّع</button>' +
       (m.kind === 'agent' ? '<button class="btn ghost sm danger" data-del-agent="' + m.id + '" title="احذف الوكيل">حذف</button>' : '') + '</div>';
     return c;
@@ -2080,6 +2085,24 @@ function renderMembersTab(v) {
   g.append(group('الوكلاء', 'بيشتغلوا بمفتاح API', agents, 'g-agents'));
   if (!S.members.length) g.innerHTML = '<div class="empty"><h3>لسه لوحدك</h3><p>ابعت دعوة أو ضيف وكيل.</p></div>';
   wireMailEditors(g);
+  g.querySelectorAll('[data-role]').forEach(sel => sel.onchange = async () => {
+    const id = sel.dataset.role, want = sel.value;
+    const m = S.members.find(x => x.id === id);
+    const before = m ? m.role : null;
+    sel.disabled = true;
+    try {
+      const rows = await api('/rest/v1/project_members?project_id=eq.' + S.project.id + '&profile_id=eq.' + id + '&select=role', {
+        method: 'PATCH', headers: { prefer: 'return=representation' }, body: JSON.stringify({ role: want }),
+      });
+      if (!Array.isArray(rows) || !rows.length) throw new Error('السيرفر ماسمحش بالتغيير');
+      if (m) m.role = rows[0].role || want;
+      toast('الدور بقى ' + roleLabel(want));
+    } catch (e) {
+      if (m) m.role = before;
+      sel.value = before || 'viewer';
+      toast('مش اتحفظ: ' + e.message);
+    } finally { sel.disabled = false; }
+  });
   g.querySelectorAll('[data-del-agent]').forEach(b => b.onclick = () => deleteAgent(b));
   g.querySelectorAll('[data-spot]').forEach(b => b.onclick = () => {
     const m = S.members.find(x => x.id === b.dataset.spot);
@@ -2092,7 +2115,13 @@ function renderMembersTab(v) {
   loadInvites(invWrap.querySelector('#invitesHost'));
   v.append(wrap);
 }
-const roleLabel = (r) => ({ owner: 'مالك', admin: 'أدمن', reviewer: 'مراجع', viewer: 'مشاهد' }[r] || r);
+const roleLabel = (r) => ({ owner: 'مالك', admin: 'أدمن', reviewer: 'مراجع', viewer: 'مشاهد' }[r] || r || 'مشاهد');
+/* only the project owner hands out roles; everyone else sees the role as a badge */
+function canManageRoles() {
+  if (!S.project || !S.me) return false;
+  const mine = (S.members || []).find(m => m.id === S.me.id);
+  return (mine && mine.role === 'owner') || S.project.owner_id === S.me.id;
+}
 
 function renderMyTasks(v) {
   const wrap = el('div', 'pad');
