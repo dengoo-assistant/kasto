@@ -130,7 +130,8 @@ input:focus,textarea:focus,select:focus{border-color:var(--brand);box-shadow:0 0
 .topbar{display:flex;align-items:center;gap:12px;padding:env(safe-area-inset-top) calc(18px + env(safe-area-inset-left)) 0 calc(18px + env(safe-area-inset-right));background:var(--panel);color:#fff;min-width:0;overflow:hidden}
 .search{display:flex;align-items:center;gap:9px;flex:1 1 auto;min-width:100px;max-width:520px;background:var(--panel-2);border:1px solid var(--panel-line);border-radius:11px;padding:8px 12px;color:var(--dim);cursor:text;transition:.15s}
 .search:hover{border-color:#3A3450}
-.search input{background:transparent;border:0;padding:0;color:#fff;font-size:13.5px}
+.search input{background:transparent;border:0;padding:0;color:#fff;font-size:13.5px;min-width:0;flex:1 1 auto;text-overflow:ellipsis}
+.search input::placeholder{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .search input::placeholder{color:#8B8798}
 .search input:focus{box-shadow:none}
 .kbd{margin-inline-start:auto;font-size:11px;color:#8B8798;border:1px solid var(--panel-line);border-radius:6px;padding:1px 6px;font-family:var(--mono)}
@@ -147,7 +148,8 @@ input:focus,textarea:focus,select:focus{border-color:var(--brand);box-shadow:0 0
   .side.open{transform:none!important}
   .menu-btn{display:grid}
   .topbar{padding:0 12px;gap:8px}
-  .search{max-width:none}
+  .search{max-width:none;min-width:0;padding:8px 10px}
+  .search svg{flex:0 0 auto}
   .top-right .facepile{display:none}
   .top-right .bell{display:grid}
   .topbar .search{flex:1 1 auto;min-width:0}

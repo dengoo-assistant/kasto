@@ -253,7 +253,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '95';
+const APP_V = '96';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -266,6 +266,7 @@ function setLang(l) {
   LANG = l === 'en' ? 'en' : 'ar';
   try { localStorage.setItem('kasto.lang', LANG); } catch { }
   applyLang();
+  paintSearchPlaceholder();
   if (S.session) { render(); translateDom($('#app')); } else showAuth();
 }
 
@@ -2058,6 +2059,7 @@ async function route() {
   setInterval(() => { if (document.visibilityState === 'visible' && S.me) { if (RT.state !== 'SUBSCRIBED') startRealtime(); loadNotifs(); } }, 120000);
   let rtResize = 0;
   window.addEventListener('resize', () => { clearTimeout(rtResize); rtResize = setTimeout(() => { ensureLiveFab(); fitProjectTabs(); }, 150); });
+  paintSearchPlaceholder();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitProjectTabs()).catch(() => { });
   setTimeout(fitProjectTabs, 400);
   document.addEventListener('visibilitychange', () => {
@@ -2108,6 +2110,14 @@ function toggleSide(open) {
 }
 
 /* ---------- app version + service worker update prompt ---------- */
+function paintSearchPlaceholder() {
+  const i = $('#globalSearch');
+  if (!i) return;
+  const narrow = window.innerWidth <= 430;
+  const ar = narrow ? 'ابحث…' : 'ابحث عن أي حاجة…';
+  const en = narrow ? 'Search…' : 'Search anything…';
+  i.setAttribute('placeholder', LANG === 'en' ? en : ar);
+}
 function paintVersion() {
   document.querySelectorAll('[data-appver]').forEach(el => { el.textContent = 'Kasto v' + APP_V; });
 }
