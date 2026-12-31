@@ -580,7 +580,7 @@ function paintItem(id) {
     '<div class="files-head"><h4 style="font-size:13.5px;margin:0">المرفقات</h4><label class="btn ghost sm" style="cursor:pointer">+ ضيف مرفق<input type="file" id="fileInput" multiple hidden></label></div>' +
     '<div id="filesHost" class="files-host"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>' +
     (ev.length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px">' + ev.map(e => '<a class="badge" href="' + esc(e.h) + '" target="_blank" rel="noopener">' + esc(e.t) + '</a>').join('') + '</div>' : '') +
-    '<h4 style="font-size:13.5px;margin:14px 0 8px">النوتس (' + notes.length + ')</h4>' +
+    '<h4 style="font-size:13.5px;margin:14px 0 8px">التعليقات (' + notes.filter(n => !n.resolved_at).length + ' مفتوح · ' + notes.filter(n => n.resolved_at).length + ' محلول)</h4>' +
     (notes.length ? notes.map(noteCard).join('') : '<div class="muted" style="font-size:13px">مفيش نوت على البند ده.</div>') +
     '<form class="note-form" id="noteForm"><textarea id="noteText" rows="2" placeholder="اكتب نوت… (Ctrl+Enter يحفظ)"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">حفظ</button></form>';
   $('#backList').onclick = () => paintItemsList();
@@ -633,8 +633,12 @@ function noteCard(n) {
     return '<div class="reply"><span class="avatar sm ' + (ra.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(ra.display_name)) + '</span>' +
       '<div><b>' + esc(ra.display_name || '؟') + '</b> <span class="muted">' + when(r.created_at) + '</span><div class="reply-b">' + esc(r.body) + '</div></div></div>';
   }).join('');
-  return '<div class="note"><div class="note-h"><span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' +
-    '<b>' + esc(a.display_name || '؟') + '</b><span class="muted" style="margin-inline-start:auto">' + when(n.created_at) + '</span></div>' +
+  const res = !!n.resolved_at;
+  return '<div class="note' + (res ? ' resolved' : '') + '"><div class="note-h"><span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' +
+    '<b>' + esc(a.display_name || '؟') + '</b>' +
+    (res ? '<span class="pill-res">✓ محلول</span>' : '') +
+    '<span class="muted" style="margin-inline-start:auto">' + when(n.created_at) + '</span>' +
+    '<button class="res-btn' + (res ? ' on' : '') + '" data-resolve="' + n.id + '" data-on="' + (res ? '1' : '0') + '" title="' + (res ? 'رجّعه مفتوح' : 'علّمه كمحلول') + '">' + (res ? '↺' : '✓') + '</button></div>' +
     '<div class="note-b">' + rich(n.body) + '</div>' +
     (replies ? '<div class="replies">' + replies + '</div>' : '') +
     '<div class="reply-form"><input id="reply-' + n.id + '" placeholder="رد…"><button class="btn sm" data-reply="' + n.id + '">رد</button></div></div>';
@@ -1140,6 +1144,18 @@ async function route() {
     const cur = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
     applyTheme(cur);
   };
+  document.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-resolve]'); if (!btn) return;
+    const id = btn.dataset.resolve, on = btn.dataset.on === '1';
+    btn.disabled = true;
+    try {
+      const patch = on ? { resolved_at: null, resolved_by: null } : { resolved_at: new Date().toISOString(), resolved_by: S.me ? S.me.id : null };
+      await api('/rest/v1/notes?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(patch) });
+      const n = S.notes.find(x => x.id === id); if (n) { n.resolved_at = patch.resolved_at; n.resolved_by = patch.resolved_by; }
+      toast(on ? 'التعليق رجع مفتوح' : 'التعليق اتعلّم كمحلول');
+      if (ITEMS.sel) paintItem(ITEMS.sel);
+    } catch (err) { toast('مش اتحفظ: ' + err.message); btn.disabled = false; }
+  });
   $('#bellBtn').onclick = () => toggleNotifPop();
   document.addEventListener('click', (e) => {
     const pop = $('#notifPop');
