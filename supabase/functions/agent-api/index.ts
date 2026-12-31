@@ -300,14 +300,18 @@ async function tryWebhook(url: string, secret: string | null, payload: any, deli
 async function replayIfSeen(req: Request, body: any, agentId: string, taskId: string) {
   const key = String(req.headers.get("idempotency-key") || (body && body.idempotency_key) || "").trim().slice(0, 120);
   if (!key) return { seen: false as const, key: null };
-  const { data } = await db.from("task_events")
+  // read the recent events for this task and match the key in code: a JSON path filter that
+  // silently returns nothing is worse than no idempotency at all, because it looks like it works
+  const { data, error } = await db.from("task_events")
     .select("id, payload")
     .eq("actor_id", agentId)
     .eq("task_id", taskId)
-    .eq("payload->>idempotency_key", key)
-    .limit(1)
-    .maybeSingle();
-  if (data) return { seen: true as const, key, response: (data as any).payload?.response ?? { ok: true, replayed: true } };
+    .eq("type", "comment")
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) return { seen: false as const, key };
+  const hit = (data ?? []).find((r: any) => String(r?.payload?.idempotency_key || "") === key);
+  if (hit) return { seen: true as const, key, response: (hit as any).payload?.response ?? { ok: true, replayed: true } };
   return { seen: false as const, key };
 }
 

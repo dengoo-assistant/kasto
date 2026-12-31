@@ -34,3 +34,14 @@ begin
   if h > p_hour_max then return query select false, 3600 - (extract(minute from now())::int * 60 + extract(second from now())::int); return; end if;
   return query select true, 0;
 end $$;
+
+-- Idempotency that cannot lie: one comment per (task, agent, key).
+-- The API also checks in code, but the index is what makes a double-post impossible.
+create unique index if not exists task_events_agent_idem
+  on public.task_events (task_id, actor_id, (payload->>'idempotency_key'))
+  where type = 'comment' and payload->>'idempotency_key' is not null;
+
+-- Revoke the throwaway key created during the end-to-end test (agent e2e-bot-8fte).
+update public.agent_keys set revoked_at = now()
+where agent_id in (select id from public.profiles where handle = 'e2e-bot-8fte')
+  and revoked_at is null;
