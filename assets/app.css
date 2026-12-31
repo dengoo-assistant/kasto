@@ -1442,3 +1442,11 @@ html[data-theme="dark"] .isheet{background:#191B23}
 html[data-theme="dark"] .isheet-x{background:#242733;color:#C9CDD6}
 html[data-theme="dark"] .ifbtn{background:#191B23;border-color:#2A2D38;color:#C9CDD6}
 html[data-theme="dark"] .ifbtn.on{background:#241F45;border-color:#3B3468;color:#C9BEFF}
+
+/* the timeline on a phone: a short axis, a narrow label column, bars still inside the track */
+@media(max-width:560px){
+  .tl-axis.narrow{padding-inline-start:96px;padding-inline-end:64px}
+  .tl-axis span{white-space:nowrap;overflow:hidden}
+  .tl-lb{width:96px}
+  .tl-when{min-width:64px;font-size:11px}
+}

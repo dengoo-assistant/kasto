@@ -68,9 +68,10 @@ function renderAltView(mode) {
     const span = Math.max(86400000, max - min);
     const days = Math.ceil(span / 86400000) + 1;
     const lanes = el('div', 'tl');
-    const ticks = Math.min(days, 14);
+    const narrow = (typeof window !== 'undefined' && window.innerWidth < 560);
+    const ticks = Math.min(days, narrow ? 4 : 14);
     // the axis reads right to left: the oldest day sits at the inline start, the newest at the end
-    lanes.innerHTML = '<div class="tl-axis">' + Array.from({ length: ticks }, (_, i) => {
+    lanes.innerHTML = '<div class="tl-axis' + (narrow ? ' narrow' : '') + '">' + Array.from({ length: ticks }, (_, i) => {
       const d = new Date(min + Math.round((i * span) / Math.max(1, ticks - 1)));
       return '<span>' + d.getDate() + '/' + (d.getMonth() + 1) + '</span>';
     }).join('') + '</div>';
