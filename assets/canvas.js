@@ -114,7 +114,7 @@ const CANVAS = {
       const card = el('div', 'card-abs imgcard');
       card.dataset.kind = 'img';
       card.innerHTML = '<img src="' + esc(withImg.img) + '" alt="" loading="lazy">' +
-        '<div class="im-foot"><span class="im-ic">PNG</span><div><div class="im-name">' + esc(withImg.key + '.png') + '</div><div class="im-size">لقطة من ' + esc(withImg.area === 'site' ? 'الموقع' : 'الداشبورد') + '</div></div></div>';
+        '<div class="im-foot"><span class="im-ic">PNG</span><div><div class="im-name">' + esc(withImg.key + '.png') + '</div><div class="im-size">' + CT('Screenshot from ', 'لقطة من ') + esc(withImg.area === 'site' ? CT('the site', 'الموقع') : CT('the dashboard', 'الداشبورد')) + '</div></div></div>';
       card.onclick = (e) => { if (!this.moved) openItems(withImg.id); };
       out.push(card);
     }
