@@ -3891,7 +3891,10 @@ function rich(text, href) {
 function attachMentions(ta) {
   if (!ta || ta._mp) return ta;
   ta._picked = ta._picked || [];
-  const box = el('div', 'mention-picker'); box.hidden = true; document.body.append(box);
+  const box = el('div', 'mention-picker'); box.hidden = true;
+  // the list lives on body, so it states its own direction instead of inheriting whatever is around
+  box.setAttribute('dir', (typeof LANG !== 'undefined' && LANG === 'en') ? 'ltr' : 'rtl');
+  document.body.append(box);
   const st = { items: [], idx: 0, at: -1 };
   // on a phone the list is a bottom sheet, not a floating box: the on-screen keyboard shrinks the
   // visible area, and a popover under the field ends up half under the floating canvas toolbar
