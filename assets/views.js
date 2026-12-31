@@ -226,8 +226,11 @@ function renderAltView(mode) {
       const startPct = hasSpan ? pctOf(startMs) : duePct;
       const row = el('div', 'tl-row' + (late ? ' late' : ''));
       row.dataset.tid = t.id;
+      /* a span is placed with physical left/width: the axis reads right to left, so the
+         due end is on the left and the bar covers start..due. a same-day span keeps a
+         visible minimum width instead of collapsing to a line. */
       const barStyle = hasSpan
-        ? 'inset-inline-start:' + startPct.toFixed(2) + '%;inset-inline-end:' + (100 - duePct).toFixed(2) + '%'
+        ? 'left:' + (100 - duePct).toFixed(2) + '%;width:' + Math.max(duePct - startPct, 1.2).toFixed(2) + '%;inset-inline-start:auto'
         : 'inset-inline-start:clamp(0px,calc(' + duePct.toFixed(2) + '% - 28px),calc(100% - 58px))';
       row.innerHTML = '<span class="tl-lb" title="' + esc(t.title) + '">' + esc(t.title) + '</span>' +
         '<span class="tl-track"><span class="tl-bar st-' + esc(t.status) + (hasSpan ? ' span' : '') + '" data-pct="' + duePct.toFixed(4) + '" data-span="' + (hasSpan ? '1' : '') + '" style="' + barStyle + '"></span></span>' +
@@ -373,8 +376,10 @@ function wireTimelineDrag(body, min, span) {
       ev.preventDefault();
       const isSpan = bar.dataset.span === '1';
       const r = bar.getBoundingClientRect();
-      const edge = isSpan && Math.abs(ev.clientX - r.left) <= 10 ? 'start'
-        : isSpan && Math.abs(ev.clientX - r.right) <= 10 ? 'end' : (isSpan ? 'move' : 'due');
+      /* right side is the start of the span on a right-to-left axis, left side is the due end */
+      const zone = Math.min(12, r.width * 0.3);
+      const edge = isSpan && Math.abs(ev.clientX - r.right) <= zone ? 'start'
+        : isSpan && Math.abs(ev.clientX - r.left) <= zone ? 'end' : (isSpan ? 'move' : 'due');
       TL_DRAG = { t, bar, track, mode: edge, moved: false, preview: null };
       try { bar.setPointerCapture(ev.pointerId); } catch { }
       bar.classList.add('dragging');
