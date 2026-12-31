@@ -210,7 +210,7 @@ function renderProject(v) {
       '<span class="state-pill"><span class="dot"></span>' + (S.tab === 'canvas' ? 'شغال' : 'شغال') + '</span>' +
     '</div>' +
     '<div class="proj-tabs">' +
-      [['canvas', 'الكانفس'], ['tasks', 'المهام'], ['activity', 'النشاط'], ['fields', 'الحقول'], ['members', 'الأعضاء']]
+      [['canvas', 'الكانفس'], ['tasks', 'المهام'], ['activity', 'النشاط'], ['fields', 'الحقول'], ['integrations', 'التكاملات'], ['members', 'الأعضاء']]
         .map(([k, l]) => '<button data-tab="' + k + '" class="' + (S.tab === k ? 'on' : '') + '">' + l + '</button>').join('') +
     '</div>';
   v.append(head);
@@ -230,6 +230,7 @@ function renderProject(v) {
   if (S.tab === 'tasks') return renderTasksTab(pane);
   if (S.tab === 'activity') return renderActivityTab(pane);
   if (S.tab === 'fields') return renderFieldsTab(pane);
+  if (S.tab === 'integrations') return renderIntegrationsTab(pane);
   if (S.tab === 'members') return renderMembersTab(pane);
 }
 
@@ -570,6 +571,57 @@ function paintCustomFields(i, host) {
       i.fields = next; logItem(i.id, 'field', { key: k, label: def.label || k, value: v || '—' }); toast('اتحفظ');
     } catch (e) { toast('مش اتحفظ: ' + e.message); }
   });
+}
+
+const WH_FORMATS = { json: 'JSON (للأنظمة)', slack: 'Slack / Mattermost', text: 'نص عادي' };
+
+async function renderIntegrationsTab(v) {
+  const p = S.project;
+  const wrap = el('div', 'pad');
+  wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">التكاملات</h2>' +
+    '<div class="muted">وصّل المشروع بأنظمتك: أي رابط بيستقبل Webhook، أو قناة Slack.</div></div></div>' +
+    '<div id="whList"><div class="muted">بيتحمّل…</div></div>' +
+    '<form id="whForm" class="card cf-form" style="max-width:620px">' +
+      '<div class="cf-grid"><label>الاسم<input id="whLabel" placeholder="مثال: قناة الفريق" maxlength="60"></label>' +
+      '<label>النوع<select id="whFormat"><option value="json">JSON (للأنظمة)</option><option value="slack">Slack / Mattermost</option><option value="text">نص عادي</option></select></label></div>' +
+      '<label>الرابط<input id="whUrl" placeholder="https://hooks.slack.com/services/…" required></label>' +
+      '<button class="btn primary" type="submit" style="justify-self:start">ضيف Webhook</button>' +
+    '</form>';
+  v.append(wrap);
+
+  const paint = async () => {
+    const host = $('#whList');
+    let rows = [];
+    try { rows = await api('/rest/v1/webhooks?select=*&project_id=eq.' + p.id + '&order=created_at.asc') || []; } catch { }
+    if (!rows.length) { host.innerHTML = '<div class="empty"><h3>مفيش تكاملات</h3><p>ضيف رابط Webhook وهيبعتله كل بند جديد أو تغيير حالة.</p></div>'; return; }
+    host.innerHTML = '<div class="cf-rows">' + rows.map(w =>
+      '<div class="cf-row"><div style="min-width:0"><b>' + esc(w.label || 'Webhook') + '</b>' +
+      '<div class="muted" style="font-size:12px;word-break:break-all">' + esc(w.url) + '</div>' +
+      '<div class="muted" style="font-size:11.5px">' + esc(WH_FORMATS[w.format] || w.format) +
+      (w.last_at ? ' · آخر إرسال ' + when(w.last_at) : ' · لسه مبعتش') + '</div></div>' +
+      '<div class="row" style="gap:6px"><button class="btn ghost sm" data-tog="' + w.id + '" data-on="' + (w.active ? '1' : '0') + '">' + (w.active ? 'شغال' : 'موقوف') + '</button>' +
+      '<button class="btn ghost sm" data-del="' + w.id + '">امسح</button></div></div>').join('') + '</div>';
+    host.querySelectorAll('[data-tog]').forEach(b => b.onclick = async () => {
+      const on = b.dataset.on === '1';
+      try { await api('/rest/v1/webhooks?id=eq.' + b.dataset.tog, { method: 'PATCH', body: JSON.stringify({ active: !on }) }); toast(on ? 'اتوقف' : 'اتشغّل'); paint(); }
+      catch (e) { toast('مش اتحفظ: ' + e.message); }
+    });
+    host.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      try { await api('/rest/v1/webhooks?id=eq.' + b.dataset.del, { method: 'DELETE' }); toast('اتمسح'); paint(); }
+      catch (e) { toast('مش اتمسح: ' + e.message); }
+    });
+  };
+  paint();
+
+  $('#whForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const url = $('#whUrl').value.trim();
+    if (!url) return;
+    try {
+      await api('/rest/v1/webhooks', { method: 'POST', body: JSON.stringify([{ project_id: p.id, url, label: $('#whLabel').value.trim() || null, format: $('#whFormat').value, created_by: S.me ? S.me.id : null }]) });
+      $('#whUrl').value = ''; $('#whLabel').value = ''; toast('اتضاف'); paint();
+    } catch (err) { toast('مش اتحفظ: ' + err.message); }
+  };
 }
 
 function renderMembersTab(v) {
@@ -1573,7 +1625,7 @@ async function route() {
   const parts = head;
   if (parts[0] === 'p' && parts[1]) {
     const slug = parts[1];
-    const tab = ['canvas', 'tasks', 'activity', 'fields', 'members'].includes(parts[2]) ? parts[2] : 'canvas';
+    const tab = ['canvas', 'tasks', 'activity', 'fields', 'integrations', 'members'].includes(parts[2]) ? parts[2] : 'canvas';
     await loadProjects();
     const p = S.projects.find(x => x.slug === slug);
     if (!p) { S.view = 'projects'; showApp(); render(); return; }
