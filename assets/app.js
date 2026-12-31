@@ -392,7 +392,7 @@ function renderSettings(v) {
 }
 
 /* ---------- items slide-over ---------- */
-const ITEMS = { q: '', status: '', sev: '', sel: null };
+const ITEMS = { q: '', status: '', sev: '', area: '', kind: '', deliver: false, sort: 'num', sel: null };
 
 function openItems(sel) {
   const s = $('#slide'), h = $('#slideH'), b = $('#slideB');
@@ -408,17 +408,47 @@ function closeSlide() { $('#slide').classList.remove('open'); ITEMS.sel = null; 
 
 function paintItemsList() {
   const b = $('#slideB');
+  const KINDS = ['بج', 'ملاحظة', 'اقتراح', 'سيكيورتي'];
   const rows = S.items.filter(i => {
     if (ITEMS.status && i.status !== ITEMS.status) return false;
     if (ITEMS.sev && i.sev !== ITEMS.sev) return false;
+    if (ITEMS.area && i.area !== ITEMS.area) return false;
+    if (ITEMS.kind && i.kind !== ITEMS.kind) return false;
+    if (ITEMS.deliver && !i.deliver) return false;
     const q = ITEMS.q.trim();
     if (!q) return true;
     return (i.title + ' ' + (i.screen || '') + ' ' + i.key + ' ' + (i.num || '')).includes(q);
   });
-  b.innerHTML = '<div class="filters"><input id="iq" placeholder="دوّر في البنود…" value="' + esc(ITEMS.q) + '">' +
-    '<select id="ist"><option value="">كل الحالات</option>' + ['جديد', 'اتحلت', 'إعادة اختبار'].map(x => '<option' + (ITEMS.status === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
-    '<select id="isv"><option value="">كل الخطورات</option>' + ['عالي', 'متوسط', 'منخفض'].map(x => '<option' + (ITEMS.sev === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div>' +
-    '<div class="muted" style="font-size:12px;margin-bottom:8px">' + rows.length + ' بند</div><div id="itemList"></div>';
+  const sevRank = { 'عالي': 0, 'متوسط': 1, 'منخفض': 2 };
+  const stRank = { 'جديد': 0, 'إعادة اختبار': 1, 'اتحلت': 2 };
+  rows.sort((a, c) => {
+    if (ITEMS.sort === 'sev') return (sevRank[a.sev] ?? 9) - (sevRank[c.sev] ?? 9) || String(a.num).localeCompare(String(c.num), 'ar', { numeric: true });
+    if (ITEMS.sort === 'status') return (stRank[a.status] ?? 9) - (stRank[c.status] ?? 9) || String(a.num).localeCompare(String(c.num), 'ar', { numeric: true });
+    return String(a.num).localeCompare(String(c.num), 'ar', { numeric: true });
+  });
+  const total = S.items.length;
+  const fixed = S.items.filter(i => i.status === 'اتحلت').length;
+  const open = total - fixed;
+  const hot = S.items.filter(i => i.sev === 'عالي' && i.status !== 'اتحلت').length;
+  const pct = total ? Math.round((fixed / total) * 100) : 0;
+  const chip = (key, val, label) => '<button class="fchip' + (ITEMS[key] === val ? ' on' : '') + '" data-f="' + key + '" data-v="' + esc(val) + '">' + esc(label) + '</button>';
+
+  b.innerHTML =
+    '<div class="statsbar"><div class="sb-row">' +
+      '<span class="sb-k">الإجمالي</span><b>' + total + '</b><span class="sb-k">مفتوح</span><b>' + open + '</b>' +
+      '<span class="sb-k">اتحل</span><b class="ok">' + fixed + '</b><span class="sb-k">خطورة عالية</span><b class="bad">' + hot + '</b>' +
+    '</div><div class="sb-prog"><i style="width:' + pct + '%"></i></div><div class="sb-pct">' + pct + '% خلص</div></div>' +
+    '<div class="filters"><input id="iq" placeholder="دوّر في البنود…" value="' + esc(ITEMS.q) + '">' +
+      '<select id="ist"><option value="">كل الحالات</option>' + ['جديد', 'اتحلت', 'إعادة اختبار'].map(x => '<option' + (ITEMS.status === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
+      '<select id="isv"><option value="">كل الخطورات</option>' + ['عالي', 'متوسط', 'منخفض'].map(x => '<option' + (ITEMS.sev === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div>' +
+    '<div class="chips">' + chip('area', '', 'كل الأماكن') + chip('area', 'site', 'الموقع') + chip('area', 'dash', 'الداشبورد') +
+      chip('kind', '', 'كل الأنواع') + KINDS.map(k => chip('kind', k, k)).join('') +
+      '<button class="fchip' + (ITEMS.deliver ? ' on' : '') + '" data-f="deliver" data-v="1">للتسليم</button>' +
+      '<button class="fchip clear" data-clear="1">مسح الفلاتر</button></div>' +
+    '<div class="sortseg">' + [['num', 'الترتيب'], ['sev', 'الخطورة'], ['status', 'الحالة']].map(([k, l]) =>
+      '<button class="seg' + (ITEMS.sort === k ? ' on' : '') + '" data-sort="' + k + '">' + l + '</button>').join('') + '</div>' +
+    '<div class="muted" style="font-size:12px;margin-bottom:8px">' + rows.length + ' بند معروض</div><div id="itemList"></div>';
+
   const list = $('#itemList');
   rows.slice(0, 200).forEach(i => {
     const btn = el('button', 'ritem' + (ITEMS.sel === i.id ? ' on' : ''));
@@ -430,6 +460,14 @@ function paintItemsList() {
   $('#iq').oninput = e => { ITEMS.q = e.target.value; const keep = ITEMS.sel; paintItemsList(); if (keep) paintItem(keep); const q = $('#iq'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } };
   $('#ist').onchange = e => { ITEMS.status = e.target.value; paintItemsList(); };
   $('#isv').onchange = e => { ITEMS.sev = e.target.value; paintItemsList(); };
+  b.querySelectorAll('[data-f]').forEach(btn => btn.onclick = () => {
+    const k = btn.dataset.f, v = btn.dataset.v;
+    if (k === 'deliver') ITEMS.deliver = !ITEMS.deliver; else ITEMS[k] = (ITEMS[k] === v ? '' : v);
+    paintItemsList();
+  });
+  b.querySelectorAll('[data-sort]').forEach(btn => btn.onclick = () => { ITEMS.sort = btn.dataset.sort; paintItemsList(); });
+  const cl = b.querySelector('[data-clear]');
+  if (cl) cl.onclick = () => { ITEMS.q = ''; ITEMS.status = ''; ITEMS.sev = ''; ITEMS.area = ''; ITEMS.kind = ''; ITEMS.deliver = false; paintItemsList(); };
 }
 
 function sevClass(sev) { return sev === 'عالي' ? 'bad' : sev === 'متوسط' ? 'warn' : sev === 'منخفض' ? 'ok' : ''; }
