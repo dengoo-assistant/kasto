@@ -498,8 +498,8 @@ async function loadProject(id) {
   const [items, tasks, members, agents, notes, mentions] = await Promise.all([
     api('/rest/v1/items?select=*&project_id=eq.' + pid + '&order=key.asc&limit=400'),
     api('/rest/v1/tasks?select=*,assignee:assignee_id(id,display_name,handle,kind)&project_id=eq.' + pid + '&order=created_at.desc&limit=100'),
-    api('/rest/v1/project_members?select=role,profile:profile_id(id,display_name,handle,kind)&project_id=eq.' + pid),
-    api('/rest/v1/profiles?select=id,display_name,handle,kind&kind=eq.agent&order=created_at.desc'),
+    api('/rest/v1/project_members?select=role,profile:profile_id(id,display_name,handle,kind,email)&project_id=eq.' + pid),
+    api('/rest/v1/profiles?select=id,display_name,handle,kind,email&kind=eq.agent&order=created_at.desc'),
     api('/rest/v1/notes?select=*,author:author_id(id,display_name,handle,kind),replies:note_replies(*,author:author_id(id,display_name,handle,kind))&project_id=eq.' + pid + '&order=created_at.asc&limit=120&note_replies.order=created_at.asc'),
     api('/rest/v1/mentions?select=*,actor:actor_id(id,display_name,handle,kind),target:target_id(id,display_name,handle,kind)&project_id=eq.' + pid + '&order=created_at.desc&limit=40').catch(() => [])
   ]);
@@ -1367,6 +1367,45 @@ async function renderIntegrationsTab(v) {
   };
 }
 
+/* every member carries a real address: the mention email goes there, so it has to be visible
+   and editable from the members tab, not buried in a settings screen nobody opens */
+function mailView(m) {
+  if (m.email) return '<span class="m-mail-v">' + esc(m.email) + '</span><button class="m-mail-b" type="button" data-mail-edit="' + m.id + '">تعديل</button>';
+  return '<span class="m-mail-v empty">مفيش بريد</span><button class="m-mail-b" type="button" data-mail-edit="' + m.id + '">ضيف بريد</button>';
+}
+function wireMailEditors(root) {
+  root.querySelectorAll('[data-mail-edit]').forEach(btn => {
+    btn.onclick = () => {
+      const id = btn.dataset.mailEdit;
+      const m = (S.members || []).find(x => x.id === id) || (S.agents || []).find(x => x.id === id);
+      const host = root.querySelector('[data-mail="' + id + '"]');
+      if (!m || !host) return;
+      host.innerHTML = '<input class="m-mail-in" type="email" value="' + esc(m.email || '') + '" placeholder="name@example.com" dir="ltr">' +
+        '<button class="m-mail-b save" type="button" data-mail-save="' + id + '">حفظ</button>' +
+        '<button class="m-mail-b" type="button" data-mail-cancel="' + id + '">إلغاء</button>';
+      const inp = host.querySelector('.m-mail-in');
+      inp.focus(); inp.select();
+      const cancel = () => { host.innerHTML = mailView(m); wireMailEditors(root); };
+      const save = async () => {
+        const v = (inp.value || '').trim().toLowerCase();
+        if (v && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { toast('الإيميل مش مظبوط'); inp.focus(); return; }
+        const b = host.querySelector('[data-mail-save]');
+        b.disabled = true;
+        try {
+          await api('/rest/v1/profiles?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ email: v || null }) });
+        } catch (e) { b.disabled = false; toast(failMsg(e)); return; }
+        m.email = v || null;
+        const row = (S.members || []).find(x => x.id === id); if (row) row.email = v || null;
+        toast(v ? 'البريد اتحفظ' : 'البريد اتشال');
+        cancel();
+      };
+      host.querySelector('[data-mail-save]').onclick = save;
+      host.querySelector('[data-mail-cancel]').onclick = cancel;
+      inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') cancel(); };
+    };
+  });
+}
+
 function renderMembersTab(v) {
   const wrap = el('div', 'pad');
   wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">الأعضاء</h2><div class="muted">بشر ووكلاء في نفس المشروع.</div></div><div class="row"><button class="btn" data-go="invite">دعوة</button><button class="btn" data-go="agent">+ وكيل</button></div></div>';
@@ -1378,7 +1417,8 @@ function renderMembersTab(v) {
     const c = el('div', 'card member-card');
     c.innerHTML = '<div class="row">' + avatarHTML(m, 'lg') +
       '<div style="flex:1"><div style="font-weight:600">' + esc(m.display_name) + (m.kind === 'agent' ? ' <span class="live-ai">AI</span>' : '') + '</div>' +
-      '<div class="muted" style="font-size:12.5px"><span class="handle">@' + esc(m.handle) + '</span>' + (on ? ' · <span class="on-txt">أونلاين</span>' : '') + '</div></div>' +
+      '<div class="muted" style="font-size:12.5px"><span class="handle">@' + esc(m.handle) + '</span>' + (on ? ' · <span class="on-txt">أونلاين</span>' : '') + '</div>' +
+      '<div class="m-mail" data-mail="' + m.id + '">' + mailView(m) + '</div></div>' +
       '<span class="badge ' + (m.kind === 'agent' ? 'warn' : 'info') + '">' + (m.kind === 'agent' ? 'وكيل' : roleLabel(m.role)) + '</span>' +
       '<button class="btn ghost sm spot-btn" data-spot="' + m.id + '" title="اتبع شغل ' + esc(m.display_name) + '">تتبّع</button>' +
       (m.kind === 'agent' ? '<button class="btn ghost sm danger" data-del-agent="' + m.id + '" title="احذف الوكيل">حذف</button>' : '') + '</div>';
@@ -1398,6 +1438,7 @@ function renderMembersTab(v) {
   g.append(group('البشر', 'حسابات بإيميل وباسورد', humans, 'g-humans'));
   g.append(group('الوكلاء', 'بيشتغلوا بمفتاح API', agents, 'g-agents'));
   if (!S.members.length) g.innerHTML = '<div class="empty"><h3>لسه لوحدك</h3><p>ابعت دعوة أو ضيف وكيل.</p></div>';
+  wireMailEditors(g);
   g.querySelectorAll('[data-del-agent]').forEach(b => b.onclick = () => deleteAgent(b));
   g.querySelectorAll('[data-spot]').forEach(b => b.onclick = () => {
     const m = S.members.find(x => x.id === b.dataset.spot);
