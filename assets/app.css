@@ -1613,3 +1613,5 @@ html[data-theme="dark"] .td-timer{background:var(--surface-2)}
 .tf-count{font-size:11.5px;color:var(--ink-3);margin-inline-start:auto}
 html[data-theme="dark"] .tf-bar input,html[data-theme="dark"] .tf-bar select{background:var(--surface-2);border-color:rgba(255,255,255,.16);color:var(--ink)}
 @media (max-width:560px){ .tf-bar input{flex:1 1 100%} .tf-bar select{flex:1 1 44%} .tf-count{margin:0} }
+
+.vs-strip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 10px}

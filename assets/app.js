@@ -1525,6 +1525,7 @@ function renderTasksTab(v) {
       [['late', 'متأخرة'], ['today', 'النهاردة'], ['week', 'خلال أسبوع'], ['none', 'من غير استحقاق']].map(([k, l]) => '<option value="' + k + '"' + (TF.due === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
     '<span class="tf-count" id="tfCount"></span>' +
     '<button class="btn ghost sm" id="tfClear"' + ((TF.q || TF.who || TF.st || TF.due) ? '' : ' hidden') + '>امسح الفلاتر</button></div>');
+  if (typeof savedViewsStrip === 'function') { const strip = savedViewsStrip(); strip.classList.add('in-tasks'); wrap.append(strip); }
   const host = el('div');
   wrap.append(host); v.append(wrap);
   const wireBar = () => {

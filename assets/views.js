@@ -55,6 +55,38 @@ function applySaved(v) {
   setViewMode(v.view || 'board');
 }
 
+/* the saved-views strip: same control wherever a view can be switched */
+function savedViewsStrip() {
+  const wrap = el('div', 'vs-strip');
+  const saved = (typeof SAVED !== 'undefined') ? SAVED.list() : [];
+  wrap.innerHTML = '<button class="vs-save" data-vsave="1" title="احفظ العرض والفلاتر الحالية">+ حفظ عرض</button>' +
+    (saved.length ? saved.map(v => '<span class="vs-chip" data-vapply="' + v.id + '">' + esc(v.name || 'عرض') +
+      '<button class="vs-x" data-vdel="' + v.id + '" title="امسح">×</button></span>').join('') : '');
+  wrap.querySelectorAll('[data-vapply]').forEach(b => b.onclick = (e) => {
+    if (e.target.closest('[data-vdel]')) return;
+    const v = SAVED.list().find(x => x.id === b.dataset.vapply);
+    if (v) { applySaved(v); toast('العرض: ' + (v.name || '')); }
+  });
+  wrap.querySelectorAll('[data-vdel]').forEach(b => b.onclick = (e) => {
+    e.stopPropagation(); SAVED.remove(b.dataset.vdel); render(); toast('العرض اتمسح');
+  });
+  const sv = wrap.querySelector('[data-vsave]');
+  if (sv) sv.onclick = () => saveViewDialog();
+  return wrap;
+}
+
+function saveViewDialog() {
+  openModal('<h2>حفظ العرض</h2><p class="muted">بيتحفظ العرض الحالي مع الفلاتر اللي مفتوحة دلوقتي.</p>' +
+    '<div class="form-grid"><label>اسم العرض<input id="vwName" placeholder="مثال: أخطائي المفتوحة" maxlength="30"></label></div>' +
+    '<div class="actions"><button class="btn primary" id="vwOk">احفظ</button><button class="btn ghost" id="vwNo">إلغاء</button></div>');
+  document.querySelector('#vwNo').onclick = closeModal;
+  document.querySelector('#vwOk').onclick = () => {
+    const name = (document.querySelector('#vwName').value || '').trim() || 'عرض';
+    SAVED.add({ name, view: viewMode(), filters: currentFilters() });
+    closeModal(); render(); toast('العرض اتحفظ: ' + name);
+  };
+}
+
 function viewSwitch() {
   const wrap = el('div', 'view-switch');
   const cur = viewMode();
@@ -73,17 +105,7 @@ function viewSwitch() {
     e.stopPropagation(); SAVED.remove(b.dataset.vdel); render(); toast('العرض اتمسح');
   });
   const sv = wrap.querySelector('[data-vsave]');
-  if (sv) sv.onclick = () => {
-    openModal('<h2>حفظ العرض</h2><p class="muted">بيتحفظ العرض الحالي مع الفلاتر اللي مفتوحة دلوقتي.</p>' +
-      '<div class="form-grid"><label>اسم العرض<input id="vwName" placeholder="مثال: أخطائي المفتوحة" maxlength="30"></label></div>' +
-      '<div class="actions"><button class="btn primary" id="vwOk">احفظ</button><button class="btn ghost" id="vwNo">إلغاء</button></div>');
-    document.querySelector('#vwNo').onclick = closeModal;
-    document.querySelector('#vwOk').onclick = () => {
-      const name = (document.querySelector('#vwName').value || '').trim() || 'عرض';
-      SAVED.add({ name, view: viewMode(), filters: currentFilters() });
-      closeModal(); render(); toast('العرض اتحفظ: ' + name);
-    };
-  };
+  if (sv) sv.onclick = () => saveViewDialog();
   return wrap;
 }
 
