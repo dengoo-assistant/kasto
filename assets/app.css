@@ -540,3 +540,9 @@ html[data-theme="dark"] .ai-tag{background:rgba(108,92,231,.35);color:#DCD5FF}
 html[data-theme="dark"] .btn.primary{background:var(--agent);border-color:var(--agent);color:#fff}
 html[data-theme="dark"] .btn.invite{background:var(--agent);color:#fff;border-color:var(--agent)}
 html[data-theme="dark"] .btn.ghost{background:transparent;border-color:var(--line);color:var(--ink-2)}
+
+/* live badge in the notification panel */
+.np-live{display:none;margin-inline-start:8px;font-size:10px;font-weight:700;letter-spacing:.3px;padding:2px 7px;border-radius:999px;background:rgba(108,92,231,.12);color:var(--agent);vertical-align:middle}
+.np-live.on{display:inline-block}
+.np-live.on::before{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--agent);margin-inline-end:4px;vertical-align:middle}
+html[data-theme="dark"] .np-live{background:rgba(108,92,231,.22);color:#B9AFFF}

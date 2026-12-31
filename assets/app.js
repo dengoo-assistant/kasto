@@ -396,7 +396,7 @@ function renderSettings(v) {
     '<span class="badge info">' + (S.me && S.me.kind === 'agent' ? 'وكيل' : 'بشري') + '</span></div>' +
     '<div class="actions" style="justify-content:flex-start"><button class="btn" id="logoutBtn">تسجيل خروج</button></div>';
   wrap.append(c); v.append(wrap);
-  $('#logoutBtn').onclick = () => { saveSession(null); location.hash = ''; showAuth(); };
+  $('#logoutBtn').onclick = () => { stopRealtime(); saveSession(null); location.hash = ''; showAuth(); };
 }
 
 /* ---------- items slide-over ---------- */
@@ -805,6 +805,30 @@ async function saveMentions(ta, ctx) {
   ta._picked = [];
 }
 
+/* ---------- realtime (live notifications, no polling) ---------- */
+const RT = { client: null, chan: null, state: 'off' };
+function startRealtime() {
+  if (!S.me || !S.session || !window.supabase) return;
+  try {
+    if (!RT.client) RT.client = window.supabase.createClient(CFG.url, CFG.anon, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      // the socket must authorize as the signed-in user, not the anon key, or row-level security drops every event
+      accessToken: async () => (S.session ? S.session.access_token : null),
+      realtime: { params: { eventsPerSecond: 5 } }
+    });
+    RT.client.realtime.setAuth(S.session.access_token);
+    if (RT.chan) { try { RT.client.removeChannel(RT.chan); } catch (e) { } RT.chan = null; }
+    RT.chan = RT.client.channel('kasto-notifs-' + S.me.id)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: 'profile_id=eq.' + S.me.id }, () => loadNotifs())
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'notifications', filter: 'profile_id=eq.' + S.me.id }, () => loadNotifs())
+      .subscribe((st) => { RT.state = st; paintBell(); });
+  } catch (e) { RT.state = 'error'; }
+}
+function stopRealtime() {
+  try { if (RT.client && RT.chan) RT.client.removeChannel(RT.chan); } catch (e) { }
+  RT.chan = null; RT.state = 'off';
+}
+
 /* ---------- notifications ---------- */
 async function loadNotifs() {
   if (!S.me) return;
@@ -835,8 +859,8 @@ function notifHref(n) {
 
 function paintNotifPanel() {
   const pop = $('#notifPop'); if (!pop) return;
-  if (!S.notifs.length) { pop.innerHTML = '<div class="np-h">الإشعارات</div><div class="np-empty">مفيش إشعارات لسه. لما حد يعمل منشن ليك هيظهر هنا.</div>'; return; }
-  pop.innerHTML = '<div class="np-h"><span>الإشعارات</span><span class="np-count">' + unreadCount() + ' جديد</span></div>' +
+  if (!S.notifs.length) { pop.innerHTML = '<div class="np-h"><span>الإشعارات<span class="np-live ' + (RT.state === 'SUBSCRIBED' ? 'on' : '') + '">لحظي</span></span></div><div class="np-empty">مفيش إشعارات لسه. لما حد يعمل منشن ليك هيظهر هنا.</div>'; return; }
+  pop.innerHTML = '<div class="np-h"><span>الإشعارات<span class="np-live ' + (RT.state === 'SUBSCRIBED' ? 'on' : '') + '">لحظي</span></span><span class="np-count">' + unreadCount() + ' جديد</span></div>' +
     S.notifs.map(n => {
       const a = n.actor || {};
       return '<button class="np-row ' + (n.read_at ? '' : 'unread') + '" data-nid="' + n.id + '" data-href="' + esc(notifHref(n)) + '">' +
@@ -985,7 +1009,7 @@ async function route() {
     try {
       if (up) await signUp($('#fEmail').value.trim(), $('#fPass').value, $('#fName').value.trim());
       else await signIn($('#fEmail').value.trim(), $('#fPass').value);
-      await loadNotifs();
+      await loadNotifs(); startRealtime();
       if (pendingInvite()) await joinFlow(); else await route();
     } catch (err) {
       $('#authErr').textContent = err.message; $('#authErr').hidden = false;
@@ -1040,7 +1064,14 @@ async function route() {
     if (e.target.closest('#notifPop') || e.target.closest('#bellBtn')) return;
     pop.hidden = true;
   });
-  setInterval(() => { if (document.visibilityState === 'visible' && S.me) loadNotifs(); }, 25000);
+  startRealtime();
+  // safety net only: the socket delivers instantly, this covers a slept tab or a dropped connection
+  setInterval(() => { if (document.visibilityState === 'visible' && S.me) { if (RT.state !== 'SUBSCRIBED') startRealtime(); loadNotifs(); } }, 120000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !S.me) return;
+    if (RT.state !== 'SUBSCRIBED') startRealtime();
+    loadNotifs();
+  });
   $('#menuBtn').onclick = () => toggleSide(true);
   $('#scrim').onclick = () => { toggleSide(false); closeSlide(); };
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
@@ -1073,7 +1104,7 @@ async function route() {
 
   (async () => {
     if (!S.session) { await route(); return; }
-    try { await loadMe(); await route(); } catch { saveSession(null); showAuth(); }
+    try { await loadMe(); startRealtime(); await route(); } catch { saveSession(null); showAuth(); }
   })();
 })();
 
