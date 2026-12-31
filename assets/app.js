@@ -599,6 +599,17 @@ function renderProject(v) {
 }
 
 function renderCanvasTab(v) {
+  const mode = (typeof viewMode === 'function') ? viewMode() : 'board';
+  if (mode !== 'board' && typeof renderAltView === 'function') {
+    const altBody = el('div', 'proj-body alt');
+    const pane = el('div', 'alt-pane');
+    pane.append(viewSwitch(), renderAltView(mode));
+    altBody.append(pane);
+    altBody.append(livePanel());
+    v.append(altBody);
+    mountLive(altBody.querySelector('.live'));
+    return;
+  }
   const body = el('div', 'proj-body board');
   if (!S.spot) S.spot = spotGet();
   const bar = spotBar();
@@ -608,6 +619,9 @@ function renderCanvasTab(v) {
   body.append(livePanel());
   v.append(body);
   CANVAS.mount(cw);
+  const vs = viewSwitch();
+  vs.classList.add('in-canvas');
+  cw.append(vs);
   mountLive(body.querySelector('.live'));
   clearInterval(window._spotTick);
   if (S.spot) {
@@ -968,20 +982,18 @@ function renderTasksTab(v) {
 
 function renderActivityTab(v) {
   const wrap = el('div', 'pad');
-  wrap.innerHTML = '<h2 style="font-size:17px;margin-bottom:14px">النشاط</h2>';
-  const list = el('div', 'list');
-  if (!S.feed.length) list.innerHTML = '<div class="empty"><h3>مفيش نشاط بعد</h3><p>النوتس والردود والتاسكات بتظهر هنا أول ما تحصل.</p></div>';
-  S.feed.forEach(f => {
-    const w = f.who || {};
-    const row = el('div', 'item-card');
-    row.innerHTML = '<div class="row"><span class="avatar sm ' + (w.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(w.display_name)) + '</span>' +
-      '<div style="flex:1"><b style="font-size:13.5px">' + esc(w.display_name || 'النظام') + '</b> <span class="muted">' +
-      (f.kind === 'note' ? 'كتب نوت' : f.kind === 'reply' ? 'رد' : f.kind === 'mention' ? 'منشن' : 'اتكلّف بتاسك') + '</span>' +
-      (f.text ? '<div class="muted" style="font-size:13px">' + esc(String(f.text).slice(0, 160)) + '</div>' : '') + '</div>' +
-      '<span class="muted" style="font-size:11.5px">' + when(f.at) + '</span></div>';
-    list.append(row);
+  wrap.innerHTML = '<div class="spread" style="margin-bottom:12px"><div><h2 style="font-size:17px">النشاط</h2>' +
+    '<div class="muted">كل تغيير على المشروع — البشر والوكلاء في نفس السجل.</div></div>' +
+    '<div class="af-filter"><button data-af="all" class="on">الكل</button><button data-af="human">البشر</button><button data-af="agent">الوكلاء</button></div></div>' +
+    '<div class="af" id="afList" data-filter="all"><div class="muted" style="padding:16px">بيتحمّل…</div></div>';
+  v.append(wrap);
+  const host = wrap.querySelector('#afList');
+  renderActivityDiff(host);
+  wrap.querySelectorAll('[data-af]').forEach(b => b.onclick = () => {
+    wrap.querySelectorAll('[data-af]').forEach(x => x.classList.toggle('on', x === b));
+    host.dataset.filter = b.dataset.af;
+    renderActivityDiff(host);
   });
-  wrap.append(list); v.append(wrap);
 }
 
 function projectFields() { return Array.isArray(S.project && S.project.fields) ? S.project.fields : []; }

@@ -88,7 +88,9 @@ const CANVAS = {
     }
 
     // tasks → task cards with checklist from task_events? keep simple: status checklist
-    S.tasks.slice(0, 3).forEach(t => {
+    // a task waiting for a decision always gets a card
+    const boardTasks = S.tasks.slice().sort((a, b) => (b.status === 'review' ? 1 : 0) - (a.status === 'review' ? 1 : 0)).slice(0, 3);
+    boardTasks.forEach(t => {
       const card = el('div', 'card-abs taskcard');
       card.dataset.kind = 'task';
       card.dataset.task = t.id;
@@ -100,6 +102,36 @@ const CANVAS = {
         '<div class="cn-stage"><span class="cn-stage-dots">' + steps.map((s, i) => '<i class="' + (i <= idx ? 'on' : '') + '"></i>').join('') + '</span>' +
           '<span class="cn-stage-lab">' + (typeof LANG !== 'undefined' && LANG === 'en' ? 'Step ' : 'المرحلة ') + (idx + 1) + '/' + steps.length + '</span></div>';
       card.onclick = (e) => { if (!this.moved) { S.tab = 'tasks'; render(); } };
+      // an agent that finished asks for a decision right on the card
+      if (t.status === 'review') {
+        const gate = el('div', 'gate');
+        gate.innerHTML = '<div class="gate-h"><span class="gate-dot"></span>محتاج موافقة</div>' +
+          '<div class="gate-b">الوكيل خلص وبيستنى قرارك قبل ما التاسك يتقفل.</div>' +
+          '<input class="gate-in" placeholder="سبب الرفض (اختياري)" aria-label="سبب الرفض">' +
+          '<div class="gate-a"><button class="gate-ok" type="button">موافق</button><button class="gate-no" type="button">ارفض</button></div>';
+        gate.onclick = (e) => e.stopPropagation();
+        const decide = async (approve) => {
+          const why = (gate.querySelector('.gate-in').value || '').trim();
+          const btn = gate.querySelector(approve ? '.gate-ok' : '.gate-no');
+          btn.disabled = true;
+          const prev = t.status;
+          t.status = approve ? 'done' : 'in_progress';
+          card.querySelectorAll('.st, .cn-steps').forEach(() => { });
+          try {
+            await api('/rest/v1/tasks?id=eq.' + t.id, { method: 'PATCH', body: JSON.stringify({ status: t.status, done_at: approve ? new Date().toISOString() : null }) });
+            await api('/rest/v1/task_events', { method: 'POST', body: JSON.stringify([{ task_id: t.id, actor_id: S.me.id, type: approve ? 'approved' : 'rejected', payload: { note: why, from: prev } }]) });
+          } catch (e) {
+            t.status = prev; btn.disabled = false;
+            toast(typeof failMsg === 'function' ? failMsg(e) : 'مش اتعمل');
+            return;
+          }
+          if (typeof afterWrite === 'function') await afterWrite(); else render();
+          toast(approve ? 'اتقبلت — التاسك اتقفل' : 'اترفضت — رجعت للوكيل');
+        };
+        gate.querySelector('.gate-ok').onclick = () => decide(true);
+        gate.querySelector('.gate-no').onclick = () => decide(false);
+        card.append(gate);
+      }
       out.push(card);
     });
 
