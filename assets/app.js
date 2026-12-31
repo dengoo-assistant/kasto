@@ -3919,12 +3919,13 @@ function attachMentions(ta) {
     let left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
     // under the field if it fits, above it when the field sits near the bottom of the window or a
     // modal - a list that runs off the edge is the same bug as the phone one
-    const h = box.offsetHeight || 240;
-    const below = r.bottom + 6;
-    const above = r.top - h - 6;
-    const top = (below + h > window.innerHeight - 8 && above > 8) ? above : below;
-    box.style.width = w + 'px'; box.style.left = left + 'px'; box.style.top = top + 'px';
+    box.style.width = w + 'px'; box.style.left = left + 'px';
     box.style.maxHeight = Math.max(160, Math.min(280, window.innerHeight - 24)) + 'px';
+    const below = r.bottom + 6;
+    box.style.top = below + 'px';
+    // measure once it is on screen, then move it above the field if it would run off the window
+    const h = box.offsetHeight || 0;
+    if (h && below + h > window.innerHeight - 8 && r.top - h - 6 > 8) box.style.top = (r.top - h - 6) + 'px';
   };
   const close = () => {
     box.hidden = true; st.at = -1;
@@ -3967,7 +3968,9 @@ function attachMentions(ta) {
     // an agent answers to its own name, its handle, and the words people actually type for it
     const alias = (p) => p.kind === 'agent' ? ['ai', 'كاستو', 'kasto', 'وكيل', 'agent', 'bot', 'ذكاء'] : [];
     const hit = (p) => [p.name, handleOf(p), ...alias(p)].join(' ').toLowerCase().includes(ql);
-    const found = mentionPeople().filter(hit);
+    // throwaway agents from testing should not sit in the same list as the real ones
+    const throwaway = /(probe|dup[\s-]?test|test\s?agent|qa\b|تجرب)/i;
+    const found = mentionPeople().filter(p => hit(p) && !(p.kind === 'agent' && (throwaway.test(p.name || '') || throwaway.test(handleOf(p)))));
     const agents = found.filter(p => p.kind === 'agent');
     const humans = found.filter(p => p.kind !== 'agent');
     st.items = [...agents, ...humans].slice(0, isSheet() ? 60 : 14);
