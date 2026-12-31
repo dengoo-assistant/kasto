@@ -1660,3 +1660,15 @@ html[data-theme="dark"] .today-gh{background:rgba(255,255,255,.05)}
 
 /* a numeric box that got letters in it, from either keyboard */
 input.bad{border-color:#E5484D!important;box-shadow:0 0 0 3px rgba(229,72,77,.12)!important;background:rgba(229,72,77,.05)!important}
+
+/* board metrics: one quiet row of numbers above the board */
+.bm-strip{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;margin:2px 0 14px}
+.bm{display:flex;flex-direction:column;gap:2px;min-width:96px;padding:9px 13px;border:1px solid var(--line-2);border-radius:12px;background:#fff}
+.bm-k{font-size:11.5px;color:var(--muted);font-weight:600}
+.bm-v{font-size:17px;font-weight:800;letter-spacing:-.2px;display:flex;align-items:baseline;gap:6px}
+.bm-pc{font-size:11.5px;font-weight:700;color:#0F9D6B}
+.bm-bar{display:block;height:3px;border-radius:999px;background:var(--line-2);overflow:hidden;margin-top:3px}
+.bm-bar>i{display:block;height:100%;background:#0F9D6B;border-radius:999px}
+.bm.warn .bm-v{color:#A9750F}
+.bm.bad .bm-v{color:#E5484D}
+.bm-note{font-size:11px;color:var(--muted);align-self:center;padding-inline-start:4px}
