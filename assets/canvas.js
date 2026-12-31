@@ -240,25 +240,25 @@ const CANVAS = {
   toolbar() {
     const t = el('div', 'toolbar');
     const tools = [
-      ['cursor', 'المؤشر', '<path d="M5 3l14 8-6 1.5L10 19z"/>'],
-      ['text', 'نص', '<path d="M5 6h14M12 6v13"/>'],
-      ['square', 'مربع', '<rect x="4.5" y="4.5" width="15" height="15" rx="3"/>'],
-      ['comment', 'تعليق', '<path d="M20 15a3 3 0 0 1-3 3H9l-4 3V6a3 3 0 0 1 3-3h9a3 3 0 0 1 3 3z"/>'],
-      ['link', 'لينك', '<path d="M10 13a4 4 0 0 0 6 .5l2-2a4 4 0 0 0-6-6l-1 1"/><path d="M14 11a4 4 0 0 0-6-.5l-2 2a4 4 0 0 0 6 6l1-1"/>']
+      ['cursor', 'المؤشر', '<path d="M5 3l14 10-6 1.5L10.5 21 5 3z"/>'],
+      ['text', 'نص', '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h6M8 16h4"/>'],
+      ['square', 'مربع', '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/>'],
+      ['comment', 'تعليق', '<path d="M20 11.5a7.5 7.5 0 01-7.5 7.5H6l-3 2v-9.5A7.5 7.5 0 0110.5 4H12a8 8 0 018 7.5z"/><path d="M8 11h8M8 14h5"/>'],
+      ['link', 'لينك', '<path d="M9.5 14.5l5-5M7.5 16.5l-1 1a4 4 0 01-5.7-5.7l4-4a4 4 0 015.7 0M16.5 7.5l1-1a4 4 0 015.7 5.7l-4 4a4 4 0 01-5.7 0"/>']
     ];
     tools.forEach(([k, label, path], i) => {
       const b = el('button', k === 'cursor' ? 'on' : '');
       b.dataset.tool = k;
       b.title = label;
       b.setAttribute('aria-label', label);
-      b.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7">' + path + '</svg>';
+      b.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg>';
       b.onclick = () => { this.setTool(k); };
       t.append(b);
       if (i === 0) t.append(el('div', 'sep'));
     });
     const add = el('button');
     add.title = 'نوت جديد';
-    add.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>';
+    add.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
     add.onclick = () => { this.setTool('text'); };
     t.append(add);
     return t;
@@ -346,7 +346,7 @@ const CANVAS = {
       if (p.cx == null) return;
       const g = el('div', 'ghost' + (p.kind === 'agent' ? ' agent' : ''));
       g.style.transform = 'translate(' + p.cx + 'px,' + p.cy + 'px)';
-      g.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="' + (p.kind === 'agent' ? '#FF8A65' : '#7C5CFC') + '"><path d="M4 2l7 18 2.4-7.2L20 10z"/></svg><span class="lbl">' + esc(p.name || '') + '</span>';
+      g.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="' + (p.kind === 'agent' ? '#6C5CE7' : '#FF6B4A') + '"><path d="M5 3l14 10-6 1.5L10.5 21 5 3z"/></svg><span class="lbl">' + esc(p.name || '') + '</span>';
       this.wrap.append(g);
     });
   }
@@ -355,7 +355,7 @@ const CANVAS = {
 function icon(name) {
   const p = {
     layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
-    check: '<path d="M4 12.5 9 17.5 20 6.5"/>'
+    check: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 12l3 3 7-7"/>'
   }[name] || '';
-  return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7">' + p + '</svg>';
+  return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>';
 }

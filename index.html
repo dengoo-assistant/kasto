@@ -9,8 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/app.css?v=16">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%238A6BFF'/%3E%3Cstop offset='.5' stop-color='%235B8DEF'/%3E%3Cstop offset='1' stop-color='%23FF8A65'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/app.css?v=17">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg fill='none' stroke='%230B0D10' stroke-width='18' stroke-linecap='round'%3E%3Cpath d='M50 50 C35 25 12 25 12 50 C12 75 35 75 50 50 C65 25 88 25 88 50 C88 75 65 75 50 50'/%3E%3Cpath d='M50 50 C65 25 88 25 88 50 C88 75 65 75 50 50'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body>
 
@@ -20,7 +20,7 @@
 <section id="auth" class="auth" hidden>
   <div class="auth-art">
     <div>
-      <div class="brand-row"><span class="mark"></span><span class="brand-name">Kasto</span></div>
+      <div class="brand-row"><svg class="kasto-mark" viewBox="0 0 100 100" role="img" aria-label="Kasto"><path class="coral" d="M50 50 C35 25 12 25 12 50 C12 75 35 75 50 50 C65 25 88 25 88 50 C88 75 65 75 50 50" fill="none" stroke="#FF6B4A" stroke-width="18" stroke-linecap="round"/><path class="violet" d="M50 50 C65 25 88 25 88 50 C88 75 65 75 50 50" fill="none" stroke="#6C5CE7" stroke-width="18" stroke-linecap="round"/></svg><span class="brand-name">Kasto</span></div>
       <h1>الفريق كله على كانفس واحد.<br>البشر والوكلاء.</h1>
       <p>مشاريع، بنود، وتاسكات على لوحة واحدة. تكلّف تاسك لبشري أو لوكيل، والنظام ينبّه الوكيل أياً كان مين ويستنى تأكيده إنه استلم.</p>
       <ul class="art-list">
@@ -52,33 +52,30 @@
 <!-- ================= APP ================= -->
 <div id="app" class="shell" hidden>
   <aside class="side" id="side">
-    <div class="side-top">
-      <span class="mark sm"></span>
-      <span class="brand-name">Kasto</span>
-    </div>
+    <div class="side-top"><svg class="kasto-mark" viewBox="0 0 100 100" role="img" aria-label="Kasto"><path class="coral" d="M50 50 C35 25 12 25 12 50 C12 75 35 75 50 50 C65 25 88 25 88 50 C88 75 65 75 50 50" fill="none" stroke="#FF6B4A" stroke-width="18" stroke-linecap="round"/><path class="violet" d="M50 50 C65 25 88 25 88 50 C88 75 65 75 50 50" fill="none" stroke="#6C5CE7" stroke-width="18" stroke-linecap="round"/></svg><span class="brand-name">Kasto</span></div>
     <nav class="nav" id="nav">
       <button data-view="home" class="on">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/></svg>
+        <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M4 10.5 12 4l8 6.5V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/><path d="M9.5 20.5v-6h5v6"/></svg>
         <span>الرئيسية</span>
       </button>
       <button data-view="mytasks">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>
+        <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 12l3 3 7-7"/></svg>
         <span>مهامي</span><span class="count" id="myCount" hidden></span>
       </button>
       <button data-view="projects">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4l2 2.5h7A2.5 2.5 0 0 1 21 10v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h3.2l1.8 2.4H19A2 2 0 0 1 21 10.4V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
         <span>مشاريعي</span>
       </button>
       <button data-view="team">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="9" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6S14 16 14.6 19"/><circle cx="17" cy="8" r="2.4"/><path d="M16 13.6c2.3.2 4 1.7 4.5 4.4"/></svg>
+        <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21c.6-4.2 3-6.5 7.5-6.5s6.9 2.3 7.5 6.5"/></svg>
         <span>فريقي</span>
       </button>
       <button data-view="agents">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="6.5" width="16" height="12" rx="4"/><circle cx="9" cy="12.5" r="1.2" fill="currentColor" stroke="none"/><circle cx="15" cy="12.5" r="1.2" fill="currentColor" stroke="none"/><path d="M12 3v3.5"/></svg>
+        <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M9 10h.01M15 10h.01M8.5 15c2.2 2 4.8 2 7 0M12 1v2M12 21v2"/></svg>
         <span>وكلاء الذكاء الاصطناعي</span>
       </button>
       <button data-view="settings">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4.6a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11a2 2 0 1 1 0 4z"/></svg>
+        <svg class="ni" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 7.2l1.9 1.1M17.9 15.7l1.9 1.1M4.2 16.8l1.9-1.1M17.9 8.3l1.9-1.1"/></svg>
         <span>الإعدادات</span>
       </button>
     </nav>
@@ -125,7 +122,7 @@
 <div class="toasts" id="toasts"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=16"></script>
-<script src="assets/canvas.js?v=16"></script>
+<script src="assets/app.js?v=17"></script>
+<script src="assets/canvas.js?v=17"></script>
 </body>
 </html>
