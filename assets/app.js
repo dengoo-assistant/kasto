@@ -1103,6 +1103,16 @@ function parseAgentOut(text) {
   return { reply, action };
 }
 
+/* one identity for the agent everywhere it answers: a colleague on the board, not a service.
+   No self-introduction, no talk about APIs or access, short Egyptian Arabic. */
+const AGENT_VOICE = [
+  'انت "Kasto AI"، وكيل شغل جوه البورد — عضو في الفريق، مش خدمة ولا تكامل تقني.',
+  'ردّك بالمصري العامي، من سطرين لأربعة بالكتير، على قد السؤال بالظبط.',
+  'لو السؤال محتاج تفاصيل، اسأل سؤال واحد بس في آخر الرد.',
+  'ممنوع تمامًا: تعرّف بنفسك أو تشرح دورك، أي كلام عن API أو endpoints أو مفاتيح أو صلاحيات أو تكاملات، طلب وصول لأي حاجة (كود، ريبو، ملفات)، أو مقدمات واعتذارات.',
+  'متقولش انك موديل ولا مساعد افتراضي. اتكلم كزميل شغل بيرد على سؤال في البورد.',
+].join('\n');
+
 async function agentReply(taskId, agent, body) {
   const host = document.getElementById('tdComments');
   const t = (S.tasks || []).find(x => x.id === taskId) || {};
@@ -1124,9 +1134,9 @@ async function agentReply(taskId, agent, body) {
     people: mentionPeople(true).map(p => ({ id: p.id, name: p.name, kind: p.kind })),
   };
   const sys = [
-    'انت وكيل شغال على بورد مهام اسمه Kasto، ومهمتك ترد على اللي عملّك منشن.',
-    'ردّك بالمصري، عملي، من سطرين لأربعة بالكتير. متكتبش مقدمات ولا اعتذارات ولا تقول انك موديل.',
-    'لو الطلب فيه أكشن على المهمة نفّذه واذكره في الرد. الأكشنات المتاحة:',
+    AGENT_VOICE,
+    'اللي بيكلمك عضو في نفس البورد وعاملك منشن على تعليق في مهمة.',
+    'لو الطلب فيه أكشن على المهمة نفّذه واذكره في الرد بجملة قصيرة. الأكشنات المتاحة:',
     '{"type":"status","status":"open|in_progress|review|done|blocked"}',
     '{"type":"subtask","items":["خطوة","خطوة"]}',
     '{"type":"assign","name":"اسم الشخص من القائمة"}',
@@ -3753,8 +3763,8 @@ async function agentReplyNote(noteId, agent, body, itemId) {
     people: mentionPeople(true).map(p => ({ id: p.id, name: p.name, kind: p.kind })),
   };
   const sys = [
-    'انت وكيل شغال على بورد اسمه Kasto، وبيرد على منشن جاله في رد جوه نوت على البورد.',
-    'ردّك بالمصري، عملي، من سطرين لأربعة بالكتير. متكتبش مقدمات ولا اعتذارات ولا تقول انك موديل.',
+    AGENT_VOICE,
+    'اللي بيكلمك عضو في نفس البورد وعاملك منشن في رد جوه نوت.',
     'ردّ على آخر رد بس، وخليك في موضوع النوت.',
     'رجّع JSON بس بالشكل: {"reply":"..."} — من غير أي كلام براه.',
   ].join('\n');
