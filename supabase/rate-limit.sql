@@ -3,10 +3,10 @@
 
 create table if not exists public.agent_rate (
   key_id  uuid    not null,
-  window  text    not null,          -- 'minute' | 'hour'
+  win     text    not null,          -- 'minute' | 'hour'
   bucket  bigint  not null,
   count   int     not null default 0,
-  primary key (key_id, window, bucket)
+  primary key (key_id, win, bucket)
 );
 
 -- counters are written by the edge function with the service role; nobody else needs them
@@ -19,16 +19,16 @@ create or replace function public.agent_rate_hit(
 language plpgsql security definer set search_path = public as $$
 declare m int; h int;
 begin
-  insert into public.agent_rate (key_id, window, bucket, count) values (p_key, 'minute', p_minute, 1)
-    on conflict (key_id, window, bucket) do update set count = public.agent_rate.count + 1
+  insert into public.agent_rate (key_id, win, bucket, count) values (p_key, 'minute', p_minute, 1)
+    on conflict (key_id, win, bucket) do update set count = public.agent_rate.count + 1
     returning count into m;
-  insert into public.agent_rate (key_id, window, bucket, count) values (p_key, 'hour', p_hour, 1)
-    on conflict (key_id, window, bucket) do update set count = public.agent_rate.count + 1
+  insert into public.agent_rate (key_id, win, bucket, count) values (p_key, 'hour', p_hour, 1)
+    on conflict (key_id, win, bucket) do update set count = public.agent_rate.count + 1
     returning count into h;
 
   -- old buckets are worthless; clear them as we go so the table never grows
-  delete from public.agent_rate where window = 'minute' and bucket < p_minute - 5;
-  delete from public.agent_rate where window = 'hour'   and bucket < p_hour - 6;
+  delete from public.agent_rate where win = 'minute' and bucket < p_minute - 5;
+  delete from public.agent_rate where win = 'hour'   and bucket < p_hour - 6;
 
   if m > p_min_max then return query select false, 60 - extract(second from now())::int; return; end if;
   if h > p_hour_max then return query select false, 3600 - (extract(minute from now())::int * 60 + extract(second from now())::int); return; end if;
