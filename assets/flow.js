@@ -315,7 +315,7 @@ async function bulkDelete(tasks, notes) {
     if (nIds.length) await api('/rest/v1/notes?id=in.(' + nIds.join(',') + ')', { method: 'DELETE' });
   } catch (e) { toast('فشل الحذف: ' + (e.message || e)); return; }
   const strip = (rows) => rows.map(r => { const c = { ...r }; delete c.assignee; delete c.projects; delete c.items; delete c.created_by_profile; return c; });
-  histPush({
+  const entry = {
     label: 'حذف ' + (tIds.length + nIds.length) + ' عنصر',
     undo: async () => {
       if (tRows.length) await api('/rest/v1/tasks', { method: 'POST', body: JSON.stringify(strip(tRows)) });
@@ -327,10 +327,11 @@ async function bulkDelete(tasks, notes) {
       if (nIds.length) await api('/rest/v1/notes?id=in.(' + nIds.join(',') + ')', { method: 'DELETE' });
       await afterWrite();
     }
-  });
+  };
   CANVAS.clearSel();
   await afterWrite();
-  toast('اتحذف ' + (tIds.length + nIds.length) + ' عنصر — ⌘Z يرجّعهم');
+  if (typeof toastUndo === 'function') toastUndo('اتحذف ' + (tIds.length + nIds.length) + ' عنصر', entry);
+  else { histPush(entry); toast('اتحذف ' + (tIds.length + nIds.length) + ' عنصر'); }
 }
 
 document.addEventListener('kasto:sel', () => { try { paintBulk(); } catch { } });

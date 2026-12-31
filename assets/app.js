@@ -16,7 +16,47 @@ const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const toast = (m) => { const t = el('div', 'toast', esc(m)); $('#toasts').append(t); setTimeout(() => t.remove(), 3600); };
+/* ---------- toasts: one shape, one motion, four kinds ---------- */
+const T_ICON = {
+  ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>',
+  err: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 8v5M12 17h.01"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 16v-5M12 7h.01"/></svg>',
+  undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-4"/></svg>'
+};
+const T_MS = { ok: 3000, err: 5200, info: 3400, undo: 6500 };
+function toastKind(m) {
+  const s = String(m || '');
+  if (/^(مش|مقدرت|خطأ|فشل|تعذّر)/.test(s) || /مش (اتعمل|اتحفظ|اتمسح|اتشال|اتظبط)/.test(s)) return 'err';
+  if (/^(اترجع|اتعمل تاني|رجعت)/.test(s)) return 'info';
+  return 'ok';
+}
+function toast(m, opts) {
+  const o = typeof opts === 'string' ? { kind: opts } : (opts || {});
+  const kind = o.kind || toastKind(m);
+  const host = $('#toasts'); if (!host) return null;
+  while (host.children.length >= 3) host.firstElementChild.remove();
+  const t = el('div', 'toast k-' + kind);
+  t.innerHTML = '<span class="t-ic">' + (o.icon || T_ICON[kind] || T_ICON.ok) + '</span>' +
+    '<span class="t-m">' + esc(m) + '</span>' +
+    (o.action ? '<button class="t-act" type="button">' + esc(o.action.label) + '</button>' : '') +
+    '<span class="t-bar"></span>';
+  host.append(t);
+  const ms = o.timeout || T_MS[kind] || 3200;
+  const bar = t.querySelector('.t-bar');
+  if (bar) bar.style.animationDuration = ms + 'ms';
+  let done = false;
+  const kill = () => { if (done) return; done = true; t.classList.add('out'); setTimeout(() => t.remove(), 210); };
+  const timer = setTimeout(kill, ms);
+  t.onclick = (e) => { if (e.target.closest('.t-act')) return; clearTimeout(timer); kill(); };
+  if (o.action) t.querySelector('.t-act').onclick = () => { clearTimeout(timer); kill(); try { o.action.run(); } catch (err) { console.warn(err); } };
+  try { if (navigator.vibrate) navigator.vibrate(kind === 'err' ? [16, 36, 16] : 11); } catch { }
+  return t;
+}
+/* a change the user can take back: one call pushes the undo entry and shows the same toast */
+function toastUndo(msg, entry) {
+  if (entry && typeof histPush === 'function') histPush(entry);
+  toast(msg, { kind: 'undo', action: entry ? { label: 'تراجع', run: () => histUndo() } : undefined });
+}
 const initials = (n) => (n || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('');
 
 /* humans are circles, agents are squircles with the spark: one look, used everywhere */
@@ -843,6 +883,7 @@ async function loadHistory() {
   if (!taskId) return;
   let rows = [];
   try { rows = await api('/rest/v1/task_events?select=*,actor:actor_id(display_name,kind)&task_id=eq.' + taskId + '&order=created_at.asc&limit=120') || []; } catch { }
+  rows = rows.filter(r => !(r.payload && r.payload.hidden));
   if (!host.isConnected) return;
   if (!rows.length) { host.innerHTML = '<div class="muted" style="font-size:13px">مفيش سجل لسه.</div>'; return; }
   const task = (S.tasks || []).find(t => t.id === taskId) || {};
@@ -2540,8 +2581,8 @@ async function deleteAgent(btn) {
     return;
   }
   const back = { project_id: projectId, profile_id: id, role: row.role || 'reviewer' };
-  if (typeof histPush === 'function') {
-    histPush({
+  {
+    const entry = {
       label: 'حذف ' + (a.display_name || 'وكيل'),
       undo: async () => {
         await api('/rest/v1/project_members', { method: 'POST', body: JSON.stringify([back]) });
@@ -2551,9 +2592,9 @@ async function deleteAgent(btn) {
         await api('/rest/v1/project_members?project_id=eq.' + projectId + '&profile_id=eq.' + id, { method: 'DELETE' });
         await refreshProject(); render();
       }
-    });
+    };
+    toastUndo('اتشال «' + (a.display_name || '') + '»', entry);
   }
-  toast('اتشال «' + (a.display_name || '') + '» — ⌘Z يرجّعه');
   try { await refreshProject(); } catch { }
   render();
 }

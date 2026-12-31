@@ -136,6 +136,7 @@ async function renderActivityDiff(host) {
     if (b) b.onclick = () => { host.innerHTML = '<div class="muted" style="padding:16px">بيتحمّل…</div>'; renderActivityDiff(host); };
     return;
   }
+  rows = rows.filter(r => !(r.payload && r.payload.hidden));
   const people = new Map();
   [...(S.members || []), ...(S.agents || [])].forEach(p => people.set(p.id, p));
   const tasks = new Map((S.tasks || []).map(t => [t.id, t]));
