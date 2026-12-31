@@ -500,7 +500,7 @@ html[data-theme="dark"] .toast .t-act{background:#241F45;color:#C9BEFF}
 .mention{color:var(--agent);background:rgba(108,92,231,.10);border-radius:6px;padding:0 4px;font-weight:600;white-space:nowrap}
 .mention-picker{position:fixed;z-index:130;background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:0 18px 40px rgba(11,13,16,.16);padding:6px;display:grid;gap:2px;max-height:280px;overflow:auto}
 .mp-row{display:flex;align-items:center;gap:8px;width:100%;max-width:100%;box-sizing:border-box;padding:8px;border:0;background:none;border-radius:10px;font:inherit;cursor:pointer;text-align:start;min-height:44px;overflow:hidden}
-.mp-row.on,.mp-row:hover{background:#F4F2FF}
+.mp-row.on,.mp-row:hover{background:var(--brand-soft)}
 .mp-name{font-weight:600;font-size:13.5px;flex:0 1 auto;min-width:0;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mp-h{color:var(--muted);font-size:12px;direction:ltr;flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:start;margin-inline-start:6px}
 .mp-row .avatar{flex:0 0 auto}
@@ -534,7 +534,7 @@ html[data-theme="dark"] .toast .t-act{background:#241F45;color:#C9BEFF}
 .sb-pct{font-size:11.5px;color:var(--muted);margin-top:6px}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
 .fchip{border:1px solid var(--line);background:var(--surface);color:var(--ink-2);border-radius:999px;padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer;min-height:34px}
-.fchip.on{background:#F4F2FF;border-color:#D9D2FF;color:var(--agent);font-weight:600}
+.fchip.on{background:var(--brand-soft);border-color:var(--brand-soft);color:var(--agent);font-weight:600}
 .fchip.clear{color:var(--muted)}
 .sortseg{display:flex;gap:6px;margin-bottom:10px}
 .seg{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 12px;font:inherit;font-size:12.5px;cursor:pointer;min-height:36px}
@@ -792,14 +792,14 @@ html[data-theme="dark"] .td-status .seg{background:var(--surface-2)}
 .cf-form{margin-top:12px;display:grid;gap:10px;max-width:560px}
 .cf-grid{display:grid;grid-template-columns:1fr 200px;gap:10px}
 .cf-form label{display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--ink-3)}
-.cf-form input,.cf-form select{padding:9px 11px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:13.5px;background:#fff}
+.cf-form input,.cf-form select{padding:9px 11px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:13.5px;background:var(--surface)}
 .cf-rows{display:flex;flex-direction:column;gap:8px}
 .cf-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .cf-item{display:grid;grid-template-columns:1fr 1fr;gap:10px;min-width:0}
 .cf-lab{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--ink-3);min-width:0}
 .cf-item>*{min-width:0}
 .cf-lab select{max-width:100%}
-.cf-lab input,.cf-lab select{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:13px;background:#fff}
+.cf-lab input,.cf-lab select{width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:13px;background:var(--surface)}
 @media (max-width:700px){.cf-grid{grid-template-columns:1fr}.cf-item{grid-template-columns:1fr}}
 
 /* project tabs — must stay last so these win over the base rules above */
@@ -815,7 +815,7 @@ html[data-theme="dark"] .td-status .seg{background:var(--surface-2)}
 
 /* recurring tasks — repeat picker in the task detail */
 .td-rec{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0 4px;font-size:12.5px;color:var(--ink-3)}
-.td-rec select{padding:7px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:12.5px;background:#fff;color:var(--ink);flex:0 0 auto;min-width:150px}
+.td-rec select{padding:7px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:12.5px;background:var(--surface);color:var(--ink);flex:0 0 auto;min-width:150px}
 .td-rec label{font-weight:600;color:var(--ink-2)}
 .td-rec #tdRecHint{font-size:11.5px}
 
@@ -849,7 +849,7 @@ html[data-theme="dark"] .td-status .seg{background:var(--surface-2)}
 .ck-del:hover{background:var(--line);color:var(--ink)}
 .ck-empty{font-size:12.5px;padding:2px 8px 6px}
 .ck-add{display:flex;gap:8px;margin-top:8px}
-.ck-add input{flex:1;min-width:0;padding:8px 11px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:13px;background:#fff}
+.ck-add input{flex:1;min-width:0;padding:8px 11px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:13px;background:var(--surface)}
 
 /* item tags */
 .tag-box{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0 10px}
@@ -859,7 +859,7 @@ html[data-theme="dark"] .td-status .seg{background:var(--surface-2)}
 .tag button{border:0;background:transparent;color:var(--ink-3);cursor:pointer;font-size:13px;line-height:1;padding:0 0 0 2px}
 .tag button:hover{color:var(--bad, #E5484D)}
 .tag-add{display:inline-flex;align-items:center;gap:4px}
-.tag-add input{width:96px;padding:4px 8px;border:1px solid var(--line);border-radius:999px;font:inherit;font-size:11.5px;background:#fff}
+.tag-add input{width:96px;padding:4px 8px;border:1px solid var(--line);border-radius:999px;font:inherit;font-size:11.5px;background:var(--surface)}
 .tag-plus{border:1px solid var(--line);background:#fff;border-radius:999px;width:24px;height:24px;line-height:1;cursor:pointer;color:var(--ink-2);font-size:14px}
 .tag-plus:hover{border-color:var(--brand);color:var(--brand)}
 
@@ -1502,7 +1502,7 @@ html[data-theme="dark"] .td-sub-add input{background:var(--surface);border-color
 .m-mail-v.empty{color:var(--ink-3);font-style:italic;direction:rtl}
 .m-mail-b{border:0;background:none;color:var(--agent);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;padding:0 2px}
 .m-mail-b.save{color:#0e7a5f}
-.m-mail-in{padding:4px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:12px;background:#fff;color:var(--ink);min-width:190px;direction:ltr;text-align:left}
+.m-mail-in{padding:4px 8px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:12px;background:var(--surface);color:var(--ink);min-width:190px;direction:ltr;text-align:left}
 .m-mail-in:focus{outline:none;border-color:var(--agent);box-shadow:0 0 0 3px rgba(108,92,231,.14)}
 html[data-theme="dark"] .m-mail-in{background:var(--surface-2);border-color:rgba(255,255,255,.18);color:var(--ink)}
 
@@ -1524,7 +1524,7 @@ html[data-theme="dark"] .td-comment.from-agent{background:rgba(108,92,231,.14)}
 .key-on{font-size:11px;font-weight:700;color:#0e7a5f;background:rgba(16,185,129,.14);border-radius:999px;padding:1px 8px}
 .key-off{font-size:11px;font-weight:700;color:#8a6b12;background:rgba(234,179,8,.16);border-radius:999px;padding:1px 8px}
 .key-in-row{display:flex;gap:6px}
-.key-in{flex:1 1 auto;padding:7px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:12.5px;background:#fff;color:var(--ink)}
+.key-in{flex:1 1 auto;padding:7px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:12.5px;background:var(--surface);color:var(--ink)}
 .key-in:focus{outline:none;border-color:var(--agent);box-shadow:0 0 0 3px rgba(108,92,231,.14)}
 html[data-theme="dark"] .key-in{background:var(--surface-2);border-color:rgba(255,255,255,.16);color:var(--ink)}
 html[data-theme="dark"] .key-on{color:#7BE3BF}
@@ -1567,7 +1567,7 @@ html[data-theme="dark"] .td-deps-warn{color:#FFB4A0;background:rgba(255,107,74,.
 .td-dep:hover .td-dep-x{opacity:1}
 .td-deps-back{margin-top:8px;font-size:11.5px;color:var(--ink-3);line-height:1.7}
 .td-dep-add{display:flex;gap:6px;margin-top:10px}
-.td-dep-add select{flex:1 1 auto;padding:7px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:12.5px;background:#fff;color:var(--ink)}
+.td-dep-add select{flex:1 1 auto;padding:7px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:12.5px;background:var(--surface);color:var(--ink)}
 html[data-theme="dark"] .td-deps{background:var(--surface-2)}
 html[data-theme="dark"] .td-dep-add select{background:var(--surface);border-color:rgba(255,255,255,.16);color:var(--ink)}
 
@@ -1617,7 +1617,7 @@ html[data-theme="dark"] .td-timer{background:var(--surface-2)}
 
 /* ---------- task filter bar ---------- */
 .tf-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
-.tf-bar input,.tf-bar select{padding:7px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:12.5px;background:#fff;color:var(--ink)}
+.tf-bar input,.tf-bar select{padding:7px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:12.5px;background:var(--surface);color:var(--ink)}
 .tf-bar input{flex:1 1 190px;min-width:150px}
 .tf-bar select{flex:0 0 auto;max-width:170px}
 .tf-bar input:focus,.tf-bar select:focus{outline:none;border-color:var(--agent);box-shadow:0 0 0 3px rgba(108,92,231,.14)}
@@ -1665,7 +1665,7 @@ input.bad{border-color:#E5484D!important;box-shadow:0 0 0 3px rgba(229,72,77,.12
 
 /* board metrics: one quiet row of numbers above the board */
 .bm-strip{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;margin:2px 0 14px}
-.bm{display:flex;flex-direction:column;gap:2px;min-width:96px;padding:9px 13px;border:1px solid var(--line-2);border-radius:12px;background:#fff}
+.bm{display:flex;flex-direction:column;gap:2px;min-width:96px;padding:9px 13px;border:1px solid var(--line-2);border-radius:12px;background:var(--card)}
 .bm-k{font-size:11.5px;color:var(--muted);font-weight:600}
 .bm-v{font-size:17px;font-weight:800;letter-spacing:-.2px;display:flex;align-items:baseline;gap:6px}
 .bm-pc{font-size:11.5px;font-weight:700;color:#0F9D6B}
@@ -1676,7 +1676,7 @@ input.bad{border-color:#E5484D!important;box-shadow:0 0 0 3px rgba(229,72,77,.12
 .bm-note{font-size:11px;color:var(--muted);align-self:center;padding-inline-start:4px}
 
 /* a member's role is a control for the owner, a badge for everyone else */
-.role-sel{font:inherit;font-size:11.5px;font-weight:700;padding:4px 8px;border-radius:999px;border:1px solid var(--line-2);background:#fff;color:var(--ink);cursor:pointer}
+.role-sel{font:inherit;font-size:11.5px;font-weight:700;padding:4px 8px;border-radius:999px;border:1px solid var(--line-2);background:var(--surface);color:var(--ink);cursor:pointer}
 .role-sel:focus-visible{outline:2px solid #6C5CE7;outline-offset:2px}
 
 /* ---------- mention list on a phone: a bottom sheet, not a floating popover ----------
@@ -1698,10 +1698,22 @@ input.bad{border-color:#E5484D!important;box-shadow:0 0 0 3px rgba(229,72,77,.12
   body.mention-open .sheet-fab{opacity:0!important;pointer-events:none!important;transition:opacity .16s}
 }
 
-.mp-sec{position:sticky;top:0;z-index:2;background:#fff;font-size:11.5px;font-weight:800;letter-spacing:.2px;color:var(--muted);padding:7px 8px 4px}
+.mp-sec{position:sticky;top:0;z-index:2;background:var(--surface);font-size:11.5px;font-weight:800;letter-spacing:.2px;color:var(--muted);padding:7px 8px 4px}
 .mp-sec.agent{color:var(--agent)}
-.mention-picker.sheet .mp-sec{background:#fff;padding-top:9px}
+.mention-picker.sheet .mp-sec{background:var(--surface);padding-top:9px}
 html[data-theme="dark"] .mp-sec{background:#171A21}
 
 .cmt-del{margin-inline-start:8px;border:0;background:none;color:var(--muted);font:inherit;font-size:11.5px;cursor:pointer;padding:2px 6px;border-radius:8px}
 .cmt-del:hover{background:rgba(229,72,77,.10);color:#E5484D}
+
+/* ---------- the same components, on a dark ground ----------
+   Everything new is built from theme tokens, so a sheet, a chip or a metric card reads the same
+   in either theme. These few accents need a lighter value once the ground is dark. */
+html[data-theme="dark"] .bm-pc{color:#34D399}
+html[data-theme="dark"] .bm-bar{background:#2A2738}
+html[data-theme="dark"] .cmt-del:hover{background:rgba(229,72,77,.18);color:#FF8A8A}
+html[data-theme="dark"] .mention-picker.sheet{box-shadow:0 -20px 50px rgba(0,0,0,.6)}
+html[data-theme="dark"] .mp-row.on{box-shadow:inset 0 0 0 1px rgba(124,108,255,.35)}
+html[data-theme="dark"] .mp-sec{color:#9C99B0}
+html[data-theme="dark"] .mp-sec.agent{color:#A79BFF}
+html[data-theme="dark"] .mp-h{color:#8E8BA3}
