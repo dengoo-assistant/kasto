@@ -1086,10 +1086,11 @@ function parseAgentOut(text) {
 async function agentReply(taskId, agent, body) {
   const host = document.getElementById('tdComments');
   const t = (S.tasks || []).find(x => x.id === taskId) || {};
+  const nm = agent.name || agent.display_name || 'وكيل';
   const typing = document.createElement('div');
   typing.className = 'td-comment typing';
-  typing.innerHTML = '<span class="avatar sm agent">' + esc(initials(agent.display_name)) + '</span>' +
-    '<div><b>' + esc(agent.display_name) + '</b> <span class="muted">بيكتب…</span>' +
+  typing.innerHTML = '<span class="avatar sm agent">' + esc(initials(nm)) + '</span>' +
+    '<div><b>' + esc(nm) + '</b> <span class="muted">بيكتب…</span>' +
     '<div class="td-typing"><i></i><i></i><i></i></div></div>';
   if (host) host.append(typing);
   let rows = [];
@@ -1122,7 +1123,7 @@ async function agentReply(taskId, agent, body) {
   try {
     if (a && a.type === 'status' && a.status) {
       await api('/rest/v1/tasks?id=eq.' + taskId, { method: 'PATCH', body: JSON.stringify({ status: a.status, done_at: a.status === 'done' ? new Date().toISOString() : null }) });
-      t.status = a.status; logEvent(taskId, 'status', { status: a.status, note: 'من ' + agent.display_name });
+      t.status = a.status; logEvent(taskId, 'status', { status: a.status, note: 'من ' + nm });
       note = ' · الحالة بقت ' + statusLabel(a.status);
       if (window.__repaintTasks) window.__repaintTasks();
     } else if (a && a.type === 'subtask' && Array.isArray(a.items) && a.items.length) {
@@ -1145,8 +1146,8 @@ async function agentReply(taskId, agent, body) {
   } catch (e) { toast('رد الوكيل مش اتحفظ: ' + e.message); return; }
   const row = document.createElement('div');
   row.className = 'td-comment from-agent';
-  row.innerHTML = '<span class="avatar sm agent">' + esc(initials(agent.display_name)) + '</span>' +
-    '<div><b>' + esc(agent.display_name) + '</b> <span class="muted">الآن</span>' +
+  row.innerHTML = '<span class="avatar sm agent">' + esc(initials(nm)) + '</span>' +
+    '<div><b>' + esc(nm) + '</b> <span class="muted">الآن</span>' +
     '<div class="td-cbody">' + rich(text) + '</div></div>';
   const h2 = document.getElementById('tdComments');
   if (h2) { h2.append(row); try { row.scrollIntoView({ block: 'nearest' }); } catch { } }
