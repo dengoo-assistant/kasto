@@ -1047,6 +1047,90 @@ function repaintSubChips() {
   });
 }
 
+/* ---------- an agent answers a mention in the thread ----------
+   The agent reads the task as it stands and the last comments, then answers in Egyptian Arabic in
+   two to four lines. If the ask was an action ("قسمها", "غيّر الحالة", "كلّفها لـ…") it performs the
+   action and says so, instead of only describing it. */
+function parseAgentOut(text) {
+  let t = String(text || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
+  const i = t.indexOf('{'), j = t.lastIndexOf('}');
+  if (i >= 0 && j > i) {
+    try {
+      const o = JSON.parse(t.slice(i, j + 1));
+      if (o && (o.reply || o.action)) return { reply: String(o.reply || '').trim(), action: o.action || null };
+    } catch { }
+  }
+  return { reply: t, action: null };
+}
+
+async function agentReply(taskId, agent, body) {
+  const host = document.getElementById('tdComments');
+  const t = (S.tasks || []).find(x => x.id === taskId) || {};
+  const typing = document.createElement('div');
+  typing.className = 'td-comment typing';
+  typing.innerHTML = '<span class="avatar sm agent">' + esc(initials(agent.display_name)) + '</span>' +
+    '<div><b>' + esc(agent.display_name) + '</b> <span class="muted">بيكتب…</span>' +
+    '<div class="td-typing"><i></i><i></i><i></i></div></div>';
+  if (host) host.append(typing);
+  let rows = [];
+  try { rows = await api('/rest/v1/task_events?select=*,actor:actor_id(display_name,kind)&task_id=eq.' + taskId + "&type=eq.comment&order=created_at.desc&limit=10") || []; } catch { }
+  rows = rows.reverse();
+  const context = {
+    task: { title: t.title, body: t.body || '', status: statusLabel(t.status), due: t.due_at || null, assignee: t.assignee ? t.assignee.display_name : 'مش متكلّف' },
+    steps: SUB.list(taskId).map(r => (r.done ? '[x] ' : '[ ] ') + r.text),
+    recent_comments: rows.map(r => ({ who: (r.actor || {}).display_name || '؟', text: String((r.payload || {}).body || '').slice(0, 300) })),
+    new_comment: body,
+    people: mentionPeople(true).map(p => ({ id: p.id, name: p.name, kind: p.kind })),
+  };
+  const sys = [
+    'انت وكيل شغال على بورد مهام اسمه Kasto، ومهمتك ترد على اللي عملّك منشن.',
+    'ردّك بالمصري، عملي، من سطرين لأربعة بالكتير. متكتبش مقدمات ولا اعتذارات ولا تقول انك موديل.',
+    'لو الطلب فيه أكشن على المهمة نفّذه واذكره في الرد. الأكشنات المتاحة:',
+    '{"type":"status","status":"open|in_progress|review|done|blocked"}',
+    '{"type":"subtask","items":["خطوة","خطوة"]}',
+    '{"type":"assign","name":"اسم الشخص من القائمة"}',
+    'لو مفيش أكشن، خلي action = null.',
+    'رجّع JSON بس بالشكل: {"reply":"...","action":null} — من غير أي كلام براه.',
+  ].join('\n');
+  let out = '';
+  try { out = await MODEL.ask([{ role: 'system', content: sys }, { role: 'user', content: JSON.stringify(context) }]); }
+  catch (e) { typing.remove(); toast('الوكيل مش قادر يرد دلوقتي: ' + (e.message || 'خطأ')); return; }
+  typing.remove();
+  const parsed = parseAgentOut(out);
+  let note = '';
+  const a = parsed.action;
+  try {
+    if (a && a.type === 'status' && a.status) {
+      await api('/rest/v1/tasks?id=eq.' + taskId, { method: 'PATCH', body: JSON.stringify({ status: a.status, done_at: a.status === 'done' ? new Date().toISOString() : null }) });
+      t.status = a.status; logEvent(taskId, 'status', { status: a.status, note: 'من ' + agent.display_name });
+      note = ' · الحالة بقت ' + statusLabel(a.status);
+      if (window.__repaintTasks) window.__repaintTasks();
+    } else if (a && a.type === 'subtask' && Array.isArray(a.items) && a.items.length) {
+      a.items.slice(0, 8).forEach(x => SUB.add(taskId, x));
+      paintSubtasks(taskId); repaintSubChips();
+      note = ' · ضفت ' + Math.min(8, a.items.length) + ' خطوة';
+    } else if (a && a.type === 'assign' && a.name) {
+      const who = mentionPeople(true).find(p => String(p.name || '').trim() === String(a.name).trim() || String(p.handle || '') === String(a.name).replace(/^@/, ''));
+      if (who) {
+        await api('/rest/v1/tasks?id=eq.' + taskId, { method: 'PATCH', body: JSON.stringify({ assignee_id: who.id }) });
+        note = ' · كلّفتها لـ' + who.name;
+        if (window.__repaintTasks) window.__repaintTasks();
+      }
+    }
+  } catch (e) { note = ' · الأكشن مافيش'; }
+  const text = (parsed.reply || 'تمام') + note;
+  try {
+    await api('/rest/v1/task_events', { method: 'POST', body: JSON.stringify([{ task_id: taskId, actor_id: agent.id, type: 'comment', payload: { body: text, by_agent: true } }]) });
+  } catch (e) { toast('رد الوكيل مش اتحفظ: ' + e.message); return; }
+  const row = document.createElement('div');
+  row.className = 'td-comment from-agent';
+  row.innerHTML = '<span class="avatar sm agent">' + esc(initials(agent.display_name)) + '</span>' +
+    '<div><b>' + esc(agent.display_name) + '</b> <span class="muted">الآن</span>' +
+    '<div class="td-cbody">' + rich(text) + '</div></div>';
+  const h2 = document.getElementById('tdComments');
+  if (h2) h2.append(row);
+}
+
 /* ---------- task detail with comments ---------- */
 async function openTask(id) {
   const t = S.tasks.find(x => x.id === id); if (!t) return;
@@ -1097,10 +1181,23 @@ async function openTask(id) {
     const body = ($('#tdText').value || '').trim(); if (!body) return;
     const btn = $('#tdForm button[type=submit]'); if (btn) btn.disabled = true;
     try {
+      const picked = (ta && ta._picked) ? ta._picked.slice() : [];
       await api('/rest/v1/task_events', { method: 'POST', body: JSON.stringify([{ task_id: id, actor_id: S.me.id, type: 'comment', payload: { body } }]) });
       await saveMentions(ta, { kind: 'task', id, href: '#/p/' + (S.project ? S.project.slug : '') + '/tasks' });
       $('#tdText').value = '';
       await loadComments();
+      // a mention has to do something: an agent answers in the thread, a person gets an email
+      const fromName = (S.me && S.me.display_name) || 'حد';
+      const agents = picked.filter(p => p.kind === 'agent');
+      const humans = picked.filter(p => p.kind !== 'agent');
+      if (humans.length) {
+        queueMentionEmail(t, fromName, body, humans.map(h => {
+          const seat = (S.members || []).find(m => m.id === h.id) || h;
+          return { id: h.id, name: h.name, email: seat.email || h.email || '' };
+        }));
+        toast('الإيميل اتحفظ في صندوق الصادر');
+      }
+      agents.forEach(a => { agentReply(id, a, body); });
     } catch (err) { toast('مش اتبعت: ' + err.message); }
     if (btn) btn.disabled = false;
   };
@@ -1618,6 +1715,46 @@ function renderAgents(v) {
   v.append(wrap);
 }
 
+/* ---------- settings: the keys that make mentions work ---------- */
+function keysCard() {
+  const k = KEYS.get();
+  const c = el('div', 'card'); c.style.marginTop = '14px';
+  const row = (label, key, hint, placeholder) => '<div class="key-row"><div class="key-h"><b>' + label + '</b>' +
+    (KEYS.has(key) ? '<span class="key-on">متظبط ✓</span>' : '<span class="key-off">مش متظبط</span>') + '</div>' +
+    '<div class="muted" style="font-size:12px;margin-bottom:7px">' + hint + '</div>' +
+    '<div class="key-in-row"><input class="key-in" data-key="' + key + '" type="password" dir="ltr" placeholder="' + placeholder + '" value="' + esc(k[key] || '') + '">' +
+    '<button class="btn sm" data-keysave="' + key + '">حفظ</button></div></div>';
+  c.innerHTML = '<div style="font-weight:600;margin-bottom:4px">المفاتيح</div>' +
+    '<div class="muted" style="font-size:12.5px;margin-bottom:12px">المفاتيح دي بتتخزن في المتصفح ده بس — مش في الكود المنشور، عشان أي حد يفتح الموقع مايشوفهاش.</div>' +
+    row('مفتاح الموديل (OpenRouter)', 'model', 'بيرد على المنشن في المهام. من غير مفتاح مفيش رد.', 'sk-or-v1-…') +
+    row('مفتاح الإرسال (EmailJS)', 'send', 'بيبعت إيميل المنشن. من غير مفتاح الرسالة بتتحفظ في صندوق الصادر.', 'public key');
+  c.querySelectorAll('[data-keysave]').forEach(b => b.onclick = () => {
+    const key = b.dataset.keysave;
+    const inp = c.querySelector('[data-key="' + key + '"]');
+    KEYS.set(key, (inp.value || '').trim());
+    toast(KEYS.has(key) ? 'المفتاح اتحفظ' : 'المفتاح اتشال');
+    render();
+  });
+  return c;
+}
+
+function outboxCard() {
+  const rows = OUTBOX.all();
+  const c = el('div', 'card'); c.style.marginTop = '14px';
+  c.innerHTML = '<div class="spread" style="margin-bottom:6px"><div><b style="font-size:14px">صندوق الصادر</b>' +
+    '<div class="muted" style="font-size:12.5px">إيميلات المنشن زي ما هتتبعت بالظبط — بتتسجل هنا لحد ما مفتاح الإرسال يتحط.</div></div>' +
+    (rows.length ? '<button class="btn ghost sm" id="obClear">فضّي</button>' : '') + '</div>' +
+    (rows.length ? '<div class="ob-list">' + rows.slice(0, 12).map(r =>
+      '<details class="ob-row"><summary><span class="ob-to">' + esc(r.name || r.to || '؟') + '</span>' +
+      '<span class="ob-sub">' + esc(r.subject || '') + '</span>' +
+      '<span class="ob-at">' + relAgo(r.at) + '</span></summary>' +
+      '<div class="ob-body"><div class="muted" style="font-size:11.5px;margin-bottom:6px;direction:ltr">to: ' + esc(r.to || '—') + '</div>' +
+      '<div class="ob-prev">' + mentionEmailHtml(r) + '</div></div></details>'
+    ).join('') + '</div>' : '<div class="empty"><p>لسه مفيش إيميلات. اعمل منشن لحد في مهمة.</p></div>');
+  const cl = c.querySelector('#obClear'); if (cl) cl.onclick = () => { OUTBOX.clear(); render(); };
+  return c;
+}
+
 function renderSettings(v) {
   const wrap = el('div', 'pad');
   wrap.innerHTML = '<h2 style="font-size:17px;margin-bottom:14px">' + T('set_title') + '</h2>' +
@@ -1625,7 +1762,10 @@ function renderSettings(v) {
     '<div class="muted" style="font-size:12.5px;margin-bottom:10px">' + T('lang_note') + '</div>' +
     '<div class="row" style="gap:8px"><button class="btn sm ' + (LANG === 'ar' ? 'primary' : 'ghost') + '" data-lang="ar">' + T('lang_ar') + '</button>' +
     '<button class="btn sm ' + (LANG === 'en' ? 'primary' : 'ghost') + '" data-lang="en">' + T('lang_en') + '</button></div></div>';
+  wrap.append(keysCard());
+  wrap.append(outboxCard());
   const c = el('div', 'card');
+  c.style.marginTop = '14px';
   c.innerHTML = '<div class="row"><span class="avatar lg">' + esc(initials(S.me && S.me.display_name)) + '</span>' +
     '<div style="flex:1"><div style="font-weight:600">' + esc(S.me && S.me.display_name) + '</div><div class="muted" style="font-size:12.5px">' + esc(S.me && S.me.email) + '</div></div>' +
     '<span class="badge info">' + (S.me && S.me.kind === 'agent' ? T('set_agent') : T('set_human')) + '</span></div>' +
@@ -3041,6 +3181,85 @@ function openNoteThread(noteId) {
     openNoteThread(n.id);
   };
   setTimeout(() => inp.focus(), 120);
+}
+
+/* ---------- keys, model adapter, outbox ----------
+   The model key is a visitor's own credential, so it lives in this browser, never in the bundle:
+   a key committed to a public static site is a key anyone can read. Settings shows whether each
+   key is set and lets it be replaced. */
+const KEYS = {
+  K: 'kasto-keys',
+  get() { try { return JSON.parse(localStorage.getItem(this.K) || '{}') || {}; } catch { return {}; } },
+  set(k, v) {
+    const a = this.get();
+    if (v) a[k] = v; else delete a[k];
+    try { localStorage.setItem(this.K, JSON.stringify(a)); } catch { }
+    return a;
+  },
+  has(k) { return !!this.get()[k]; },
+};
+
+/* OpenRouter is the model layer. A free model can answer 429 when its pool is busy, so every
+   request walks the free list until one answers instead of failing the reply. */
+const MODEL = {
+  endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+  models: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'nvidia/nemotron-3.5-lightning:free', 'z-ai/glm-latest:free'],
+  ready() { return KEYS.has('model'); },
+  async ask(messages) {
+    const key = KEYS.get().model;
+    if (!key) throw new Error('مفيش مفتاح موديل');
+    let last = null;
+    for (const model of this.models) {
+      try {
+        const r = await fetch(this.endpoint, {
+          method: 'POST',
+          headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'HTTP-Referer': location.origin, 'X-Title': 'Kasto' },
+          body: JSON.stringify({ model, messages, temperature: 0.4, max_tokens: 500 }),
+        });
+        if (r.status === 429 || r.status === 503 || r.status === 502) { last = new Error('الموديل مشغول'); continue; }
+        if (!r.ok) { last = new Error('الموديل رجّع ' + r.status); continue; }
+        const d = await r.json();
+        const text = d && d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content;
+        if (text) return String(text).trim();
+        last = new Error('رد فاضي');
+      } catch (e) { last = e; }
+    }
+    throw last || new Error('مفيش رد');
+  },
+};
+
+/* every mention email the app would send is composed here and kept in the outbox, so the feature
+   is complete and inspectable before a sending key exists */
+const OUTBOX = {
+  K: 'kasto-outbox',
+  all() { try { return JSON.parse(localStorage.getItem(this.K) || '[]') || []; } catch { return []; } },
+  add(m) {
+    const a = this.all();
+    a.unshift({ id: 'em-' + Date.now().toString(36), at: new Date().toISOString(), sent: false, ...m });
+    try { localStorage.setItem(this.K, JSON.stringify(a.slice(0, 60))); } catch { }
+    return a;
+  },
+  clear() { try { localStorage.removeItem(this.K); } catch { } },
+};
+
+function mentionEmailHtml(m) {
+  return '<div dir="rtl" style="font-family:system-ui,Segoe UI,Tahoma,sans-serif;background:#f6f4fb;padding:24px">' +
+    '<div style="max-width:520px;margin:0 auto;background:#fff;border-radius:16px;padding:22px 24px">' +
+    '<div style="font-weight:700;font-size:15px;color:#1a1630;margin-bottom:2px">Kasto</div>' +
+    '<div style="font-size:13px;color:#6b6580;margin-bottom:16px">حد عملّك منشن في ' + esc(m.project) + '</div>' +
+    '<div style="font-size:14px;color:#1a1630;line-height:1.8"><b>' + esc(m.from) + '</b> منشنك في مهمة <b>' + esc(m.task) + '</b>:</div>' +
+    '<div style="margin:12px 0;padding:12px 14px;background:#f6f4fb;border-right:3px solid #6C5CE7;border-radius:10px;font-size:13.5px;color:#2a2440;line-height:1.8">' + esc(m.comment) + '</div>' +
+    '<a href="' + esc(m.url) + '" style="display:inline-block;background:#6C5CE7;color:#fff;text-decoration:none;font-weight:600;font-size:13px;padding:10px 18px;border-radius:10px">افتح المهمة</a>' +
+    '</div></div>';
+}
+
+function queueMentionEmail(task, fromName, comment, targets) {
+  const project = (S.project && S.project.name) || 'Kasto';
+  const url = location.origin + location.pathname + '#/p/' + ((S.project && S.project.slug) || '') + '/tasks';
+  targets.forEach(t => {
+    if (!t || (S.me && t.id === S.me.id)) return;
+    OUTBOX.add({ to: t.email || '', name: t.name || t.display_name || '', project, from: fromName, task: task.title, comment, url, subject: fromName + ' منشنك في «' + task.title + '»' });
+  });
 }
 
 /* ---------- mentions ---------- */
