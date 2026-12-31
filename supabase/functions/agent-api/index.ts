@@ -231,6 +231,7 @@ async function handle(req: Request) {
       .insert({ note_id: note.id, author_id: ctx.agentId, body: text })
       .select("id, created_at").single();
     if (error) return json({ error: error.message }, 400);
+    if (!reply || !reply.id) return json({ error: "reply not saved" }, 500);
 
     const response = { ok: true, reply, href: body?.href || null };
     return json(response);
@@ -256,10 +257,12 @@ async function handle(req: Request) {
       if (!text) return json({ error: "body required" }, 400);
       const idem = await replayIfSeen(req, body, ctx.agentId, taskId);
       if (idem.seen) return json(idem.response, 200, { "idempotent-replayed": "true" });
-      const { data } = await db.from("task_events").insert({
+      const { data, error: cErr } = await db.from("task_events").insert({
         task_id: taskId, actor_id: ctx.agentId, type: "comment",
         payload: { body: text, ...(idem.key ? { idempotency_key: idem.key } : {}) },
       }).select("id, created_at").single();
+      /* ok only when the comment row came back */
+      if (cErr || !data) return json({ error: "comment not saved", detail: cErr?.message ?? "no row" }, 500);
       const response = { ok: true, comment: data };
       if (idem.key && data) {
         await db.from("task_events")
@@ -277,11 +280,16 @@ async function handle(req: Request) {
       if (!allowed.includes(status)) return json({ error: `status must be one of ${allowed.join(", ")}` }, 400);
       const idem = await replayIfSeen(req, body, ctx.agentId, taskId);
       if (idem.seen) return json(idem.response, 200, { "idempotent-replayed": "true" });
-      await db.from("tasks").update({
+      const { data: moved, error: sErr } = await db.from("tasks").update({
         status,
         updated_at: new Date().toISOString(),
         done_at: status === "done" ? new Date().toISOString() : null,
-      }).eq("id", taskId);
+      }).eq("id", taskId).select("id, status");
+      /* the same trap as an ack: a blocked update answers 200 with no rows */
+      if (sErr) return json({ error: "status not saved", detail: sErr.message }, 500);
+      if (!moved || !moved.length || moved[0].status !== status) {
+        return json({ error: "status did not stick", wanted: status }, 409);
+      }
       const response = { ok: true, status };
       const { data: ev } = await db.from("task_events").insert({
         task_id: taskId, actor_id: ctx.agentId, type: "status",
