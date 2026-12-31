@@ -182,13 +182,26 @@ async function handle(req: Request) {
     const { data: d } = await db.from("agent_deliveries")
       .select("id, task_id, agent_id, state").eq("id", id).maybeSingle();
     if (!d || d.agent_id !== ctx.agentId) return json({ error: "not found" }, 404);
-    await db.from("agent_deliveries")
-      .update({ state: "acked", acked_at: new Date().toISOString() }).eq("id", id);
-    await db.from("task_events").insert({
-      task_id: d.task_id, actor_id: ctx.agentId, type: "acked",
-      payload: { delivery_id: id, via: "api" },
-    });
-    return json({ ok: true, delivery_id: id });
+    /* a 200 is not an ack: PostgREST answers a blocked update with no rows and no error,
+       so the row is read back. Without this the agent would be handed the same delivery
+       forever while the API kept saying ok. */
+    const { data: acked, error: ackErr } = await db.from("agent_deliveries")
+      .update({ state: "acked", acked_at: new Date().toISOString() })
+      .eq("id", id).eq("agent_id", ctx.agentId)
+      .select("id, state");
+    if (ackErr) return json({ error: "ack failed", detail: ackErr.message }, 500);
+    if (!acked || !acked.length || acked[0].state !== "acked") {
+      return json({ error: "ack did not stick", delivery_id: id }, 409);
+    }
+    /* a mention delivery has no task, so there is no task timeline to write to */
+    if (d.task_id) {
+      const { error: evErr } = await db.from("task_events").insert({
+        task_id: d.task_id, actor_id: ctx.agentId, type: "acked",
+        payload: { delivery_id: id, via: "api" },
+      });
+      if (evErr) console.error("ack event failed", evErr.message);
+    }
+    return json({ ok: true, delivery_id: id, state: acked[0].state });
   }
 
   // POST /notes/:id/reply — answer a note (or a mention in one) in the same thread
