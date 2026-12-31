@@ -1247,7 +1247,7 @@ function renderAgents(v) {
     if (!confirm('تجديد المفتاح؟ المفتاح القديم هيبطّل يشتغل فورًا.')) return;
     b.disabled = true;
     try { const d = await adminApi({ action: 'rotate', project_id: S.project.id, agent_id: b.dataset.rotate }); showNewKey(d.key, ['read', 'comment', 'status']); }
-    catch (e) { toast('مش اتعمل: ' + e.message); }
+    catch (e) { toast(failMsg(e)); }
     b.disabled = false;
     paintAgentKeys();
   });
@@ -1255,7 +1255,7 @@ function renderAgents(v) {
     if (!confirm('إلغاء المفتاح؟ الوكيل هيقف لحد ما تعمله تجديد.')) return;
     b.disabled = true;
     try { await adminApi({ action: 'revoke', project_id: S.project.id, agent_id: b.dataset.revoke }); toast('المفتاح اتلغى'); }
-    catch (e) { toast('مش اتعمل: ' + e.message); }
+    catch (e) { toast(failMsg(e)); }
     b.disabled = false;
     paintAgentKeys();
   });
@@ -2420,7 +2420,15 @@ async function paintAgentKeys() {
   if (!host.length || !S.project) return;
   let data;
   try { data = await adminApi({ action: 'keys', project_id: S.project.id }); }
-  catch (e) { host.forEach(h => h.innerHTML = '<span class="akey-pre muted">تعذّر تحميل حالة المفاتيح</span>'); return; }
+  catch (e) {
+    host.forEach(h => {
+      h.innerHTML = '<span class="akey-pre muted">' + (e && e.offline ? 'حالة المفاتيح هتظهر لما الخدمة تشتغل' : 'تعذّر تحميل حالة المفاتيح') + '</span>' +
+        '<button class="akey-retry" type="button">حاول تاني</button>';
+      const b = h.querySelector('.akey-retry');
+      if (b) b.onclick = () => { h.innerHTML = '<span class="akey-pre muted">بيتحمّل…</span>'; paintAgentKeys(); };
+    });
+    return;
+  }
   const byAgent = new Map();
   (data.keys || []).forEach(k => { if (!byAgent.has(k.agent_id)) byAgent.set(k.agent_id, k); });
   host.forEach(h => {
@@ -2437,12 +2445,42 @@ async function paintAgentKeys() {
 
 /* removing an agent: used from the members tab and the agents page */
 async function deleteAgent(btn) {
-  const a = (S.agents || []).find(x => x.id === btn.dataset.delAgent);
-  if (!a) return;
+  const id = btn.dataset.delAgent;
+  const a = (S.agents || []).find(x => x.id === id) || (S.members || []).find(x => x.id === id);
+  if (!a || !S.project) return;
   if (!confirm('تحذف الوكيل «' + a.display_name + '»؟ المفتاح بتاعه هيبطّل يشتغل.')) return;
-  btn.disabled = true;
-  try { await api('/rest/v1/project_members?id=eq.' + a.id, { method: 'DELETE' }); toast('اتحذف'); await refreshProject(); }
-  catch (e) { btn.disabled = false; toast('مش اتحذف: ' + e.message); }
+  const projectId = S.project.id;
+  const row = (S.members || []).find(x => x.id === id) || { project_id: projectId, profile_id: id, role: 'reviewer' };
+  // the card leaves now; if the server refuses it comes back with a reason
+  S.agents = (S.agents || []).filter(x => x.id !== id);
+  S.members = (S.members || []).filter(x => x.id !== id);
+  render();
+  try {
+    await api('/rest/v1/project_members?project_id=eq.' + projectId + '&profile_id=eq.' + id, { method: 'DELETE' });
+  } catch (e) {
+    S.agents = [...(S.agents || []), a];
+    S.members = [...(S.members || []), a];
+    render();
+    toast(failMsg(e));
+    return;
+  }
+  const back = { project_id: projectId, profile_id: id, role: row.role || 'reviewer' };
+  if (typeof histPush === 'function') {
+    histPush({
+      label: 'حذف ' + (a.display_name || 'وكيل'),
+      undo: async () => {
+        await api('/rest/v1/project_members', { method: 'POST', body: JSON.stringify([back]) });
+        await refreshProject(); render();
+      },
+      redo: async () => {
+        await api('/rest/v1/project_members?project_id=eq.' + projectId + '&profile_id=eq.' + id, { method: 'DELETE' });
+        await refreshProject(); render();
+      }
+    });
+  }
+  toast('اتشال «' + (a.display_name || '') + '» — ⌘Z يرجّعه');
+  try { await refreshProject(); } catch { }
+  render();
 }
 
 /* a create button fires once, however fast the click lands */
@@ -2463,15 +2501,28 @@ function busyOnce(btn, fn) {
 
 /* admin-api: create agents and manage their keys (one key per agent, hashed server-side) */
 async function adminApi(body) {
-  const r = await fetch(CFG.url + '/functions/v1/admin-api/', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + S.session.access_token },
-    body: JSON.stringify(body)
-  });
+  let r;
+  try {
+    r = await fetch(CFG.url + '/functions/v1/admin-api/', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + S.session.access_token },
+      body: JSON.stringify(body)
+    });
+  } catch (e) {
+    const err = new Error('offline'); err.offline = true; throw err;
+  }
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || ('failed ' + r.status));
+  if (!r.ok) {
+    const err = new Error(d.error || ('failed ' + r.status));
+    // an older build of the service answers rotate/revoke/keys with the create error
+    const stale = body && body.action && /project_id and name required/i.test(String(d.error || ''));
+    if (r.status === 404 || r.status >= 500 || stale) err.offline = true;
+    throw err;
+  }
   return d;
 }
+const SERVICE_MSG = 'خدمة الوكلاء لسه مش متاحة — هنحاول تاني أول ما تتشغّل';
+const failMsg = (e) => (e && e.offline) ? SERVICE_MSG : ('مش اتعمل: ' + (e && e.message ? e.message : e));
 const SCOPES_AR = { read: 'Inbox', comment: 'المهام والردود', status: 'تأكيد الاستلام' };
 const scopesLine = (list) => 'المفتاح ده بيوصل لـ: ' + (list || ['read', 'comment', 'status']).map(x => SCOPES_AR[x] || x).join(' · ');
 function showNewKey(key, scopes) {

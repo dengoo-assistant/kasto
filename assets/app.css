@@ -1159,3 +1159,34 @@ html[dir="ltr"] .art-note{direction:ltr;text-align:left}
   .rl-stats{gap:10px}
   .rl-stats b{font-size:13px}
 }
+.akey-retry{margin-inline-start:8px;border:1px solid rgba(108,92,231,.28);background:rgba(108,92,231,.06);color:var(--agent);
+  font:inherit;font-size:11px;font-weight:600;padding:2px 8px;border-radius:7px;cursor:pointer}
+.akey-retry:hover{background:rgba(108,92,231,.12)}
+
+/* ---------- context menu ---------- */
+.ctx-root{position:fixed;inset:0;z-index:130;pointer-events:none}
+.ctx{position:absolute;pointer-events:auto;min-width:232px;padding:6px;border-radius:14px;background:#fff;
+  border:1px solid rgba(16,14,26,.09);box-shadow:0 24px 60px -26px rgba(16,14,26,.55),0 2px 6px rgba(16,14,26,.05);
+  transform:scale(.97);opacity:0;transition:transform .13s cubic-bezier(.2,.9,.25,1),opacity .1s ease}
+.ctx-root.on .ctx{transform:none;opacity:1}
+.ctx-row{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;font:inherit;color:#2a2440;
+  padding:7px 9px;border-radius:9px;cursor:pointer;text-align:start;font-size:13px}
+.ctx-row:hover,.ctx-row.on{background:#F4F1FB}
+.ctx-row.open{background:#F4F1FB}
+.ctx-ic{width:18px;height:18px;display:grid;place-items:center;color:#8a84a0;flex:none}
+.ctx-row:hover .ctx-ic,.ctx-row.on .ctx-ic,.ctx-row.open .ctx-ic{color:var(--agent)}
+.ctx-lb{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ctx-k{font-size:11px;color:#a49dba;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.ctx-arrow{color:#a49dba;font-size:14px;line-height:1}
+.ctx-sep{height:1px;background:rgba(16,14,26,.07);margin:5px 8px}
+.ctx-row.danger{color:#c2410c}
+.ctx-row.danger .ctx-ic{color:#c2410c}
+.ctx-row.danger:hover{background:rgba(255,107,74,.10)}
+.ctx-row.is-off{opacity:.42;cursor:not-allowed}
+.ctx-row.is-off:hover{background:transparent}
+.ctx-sub{z-index:1}
+@media (max-width:640px){
+  .ctx-root.sheet{align-items:flex-end;display:flex}
+  .ctx-root.sheet .ctx{left:0!important;right:0!important;top:auto!important;bottom:0;width:100%;min-width:0;border-radius:18px 18px 0 0;
+    padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+}
