@@ -668,3 +668,17 @@ html[data-theme="dark"] .kcard{background:var(--surface)}
 .acard-kpis b{font-size:14px;color:var(--ink);font-weight:700}
 html[data-theme="dark"] .acard{background:var(--surface-2)}
 html[data-theme="dark"] .abar{background:rgba(255,255,255,.08)}
+
+/* task detail */
+.task-detail{min-width:0}
+.td-h{display:flex;align-items:flex-start;gap:10px;margin-bottom:10px}
+.td-h h2{font-size:16px;flex:1}
+.td-body{font-size:13px;color:var(--ink-2);line-height:1.7;margin:0 0 12px;white-space:pre-wrap}
+.td-status{display:flex;gap:6px;flex-wrap:wrap}
+.td-status .seg{cursor:pointer;border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:5px 11px;font-size:12px;font-family:inherit;color:var(--ink-2)}
+.td-status .seg.on{background:var(--agent);border-color:var(--agent);color:#fff}
+.td-comment{display:flex;gap:9px;padding:9px 0;border-bottom:1px solid var(--line)}
+.td-comment:last-child{border-bottom:0}
+.td-comment b{font-size:12.5px}
+.td-cbody{font-size:13px;line-height:1.65;margin-top:3px}
+html[data-theme="dark"] .td-status .seg{background:var(--surface-2)}

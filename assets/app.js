@@ -304,6 +304,8 @@ const statusLabel = (s) => ({ open: 'مفتوح', in_progress: 'شغال', block
 function taskRow(t) {
   const a = t.assignee;
   const d = el('div', 'item-card');
+  d.onclick = () => openTask(t.id);
+  d.style.cursor = 'pointer';
   d.innerHTML = '<div class="spread"><h4>' + esc(t.title) + '</h4><span class="badge ' + (t.status === 'done' ? 'ok' : t.status === 'blocked' ? 'bad' : 'info') + '">' + statusLabel(t.status) + '</span></div>' +
     '<div class="item-meta">' + (a ? '<span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' + esc(a.display_name) : '<span>مش متكلّف</span>') +
     (t.due_at ? ' · تسليم ' + new Date(t.due_at).toLocaleDateString('ar-EG') : '') + '</div>';
@@ -373,7 +375,8 @@ function enableBoardDrag(board) {
     const d = drag; drag = null;
     d.ghost.remove(); d.card.classList.remove('kc-dragging');
     board.querySelectorAll('.kcol').forEach(c => c.classList.remove('over'));
-    if (!d.moved || !d.to || d.to === d.from) return;
+    if (!d.moved) { openTask(d.card.dataset.id); return; }
+    if (!d.to || d.to === d.from) return;
     const t = S.tasks.find(x => x.id === d.card.dataset.id); if (!t) return;
     const prev = t.status;
     t.status = d.to === 'open' && prev === 'blocked' ? 'open' : d.to;
@@ -385,6 +388,60 @@ function enableBoardDrag(board) {
   };
   board.addEventListener('pointerup', end);
   board.addEventListener('pointercancel', end);
+}
+
+/* ---------- task detail with comments ---------- */
+async function openTask(id) {
+  const t = S.tasks.find(x => x.id === id); if (!t) return;
+  const a = t.assignee;
+  openModal('<div class="task-detail"><div class="td-h"><h2>' + esc(t.title) + '</h2><button class="btn ghost sm" id="tdClose">اقفل</button></div>' +
+    '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px">' +
+      '<span class="badge ' + (t.status === 'done' ? 'ok' : t.status === 'blocked' ? 'bad' : 'info') + '">' + esc(statusLabel(t.status)) + '</span>' +
+      (a ? '<span class="badge"><span class="avatar xs ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span> ' + esc(a.display_name) + '</span>' : '') +
+      (t.due_at ? '<span class="badge">تسليم ' + new Date(t.due_at).toLocaleDateString('ar-EG') + '</span>' : '') +
+    '</div>' +
+    (t.body ? '<p class="td-body">' + esc(t.body) + '</p>' : '') +
+    '<div class="td-status">' + [['open', 'جديد'], ['in_progress', 'شغال'], ['review', 'مراجعة'], ['done', 'خلص'], ['blocked', 'متوقف']].map(([k, l]) =>
+      '<button class="seg' + (t.status === k ? ' on' : '') + '" data-tst="' + k + '">' + l + '</button>').join('') + '</div>' +
+    '<h4 style="font-size:13.5px;margin:16px 0 8px">التعليقات</h4><div id="tdComments"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>' +
+    '<form class="note-form" id="tdForm" style="margin-top:10px"><textarea id="tdText" rows="2" placeholder="اكتب تعليق… اكتب @ لمنشن حد"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">إرسال</button></form></div>');
+  $('#tdClose').onclick = closeModal;
+  const ta = $('#tdText'); attachMentions(ta);
+  const loadComments = async () => {
+    const host = $('#tdComments'); if (!host) return;
+    let rows = [];
+    try { rows = await api('/rest/v1/task_events?select=*,actor:actor_id(display_name,kind)&task_id=eq.' + id + "&type=eq.comment&order=created_at&limit=80") || []; } catch { }
+    if (!host.isConnected) return;
+    if (!rows.length) { host.innerHTML = '<div class="muted" style="font-size:13px">مفيش تعليقات لسه.</div>'; return; }
+    host.innerHTML = rows.map(c => {
+      const who = c.actor || {};
+      return '<div class="td-comment"><span class="avatar sm ' + (who.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(who.display_name)) + '</span>' +
+        '<div><b>' + esc(who.display_name || '؟') + '</b> <span class="muted">' + when(c.created_at) + '</span>' +
+        '<div class="td-cbody">' + rich((c.payload || {}).body || '') + '</div></div></div>';
+    }).join('');
+  };
+  loadComments();
+  $('#tdForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const body = ($('#tdText').value || '').trim(); if (!body) return;
+    const btn = $('#tdForm button[type=submit]'); if (btn) btn.disabled = true;
+    try {
+      await api('/rest/v1/task_events', { method: 'POST', body: JSON.stringify([{ task_id: id, actor_id: S.me.id, type: 'comment', payload: { body } }]) });
+      await saveMentions(ta, { kind: 'task', id, href: '#/p/' + (S.project ? S.project.slug : '') + '/tasks' });
+      $('#tdText').value = '';
+      await loadComments();
+    } catch (err) { toast('مش اتبعت: ' + err.message); }
+    if (btn) btn.disabled = false;
+  };
+  document.querySelectorAll('[data-tst]').forEach(b => b.onclick = async () => {
+    try {
+      await api('/rest/v1/tasks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ status: b.dataset.tst }) });
+      t.status = b.dataset.tst;
+      toast('الحالة: ' + statusLabel(t.status));
+      closeModal();
+      if (window.__repaintTasks) window.__repaintTasks();
+    } catch (err) { toast('مش اتحفظ: ' + err.message); }
+  });
 }
 
 function renderTasksTab(v) {
