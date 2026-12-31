@@ -21,13 +21,15 @@ function viewSwitch() {
 function projectTasks() { return (S.tasks || []).slice(); }
 
 function short(s, n) {
-  const t = String(s || '').replace(/\s+/g, ' ').trim();
+  const t = String(s || '').replace(/[()\[\]{}«»]/g, '').replace(/\s+/g, ' ').trim();
   if (t.length <= n) return t;
   let cut = t.slice(0, n);
   const sp = cut.lastIndexOf(' ');
   if (sp > n * 0.5) cut = cut.slice(0, sp);
-  cut = cut.replace(/[\s([{«\-–—:،.]+$/, '');
-  return cut + '…';
+  cut = cut.replace(/[\s\-–—:،.]+$/, '');
+  // the right-to-left mark keeps the ellipsis at the end of the phrase, not at the
+  // visual left where bidi would otherwise drop it
+  return cut + '\u200F…';
 }
 
 function emptyView(title, sub) {
@@ -102,7 +104,7 @@ function renderAltView(mode) {
   });
   const cal = el('div', 'cal');
   const monthName = first.toLocaleDateString('ar-EG', { month: 'long' });
-  cal.innerHTML = '<div class="cal-h">' + monthName + ' ' + String(y).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[+d]) + '</div>';
+  cal.innerHTML = '<div class="cal-h" dir="rtl"><bdi>' + monthName + '</bdi><span class="cal-sep">·</span><bdi>' + String(y).replace(/[0-9]/g, d => '٠١٢٣٤٥٦٧٨٩'[+d]) + '</bdi></div>';
   const grid = el('div', 'cal-grid');
   ['أحد', 'اتنين', 'تلات', 'أربع', 'خميس', 'جمعة', 'سبت'].forEach(d => grid.append(el('div', 'cal-dow', d)));
   for (let i = 0; i < startDow; i++) grid.append(el('div', 'cal-cell is-empty'));
@@ -123,8 +125,17 @@ function renderAltView(mode) {
 async function renderActivityDiff(host) {
   let rows = [];
   try {
-    rows = await api('/rest/v1/task_events?order=created_at.desc&limit=60&select=id,type,payload,created_at,actor_id,task_id');
-  } catch { }
+    rows = await Promise.race([
+      api('/rest/v1/task_events?order=created_at.desc&limit=60&select=id,type,payload,created_at,actor_id,task_id'),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 12000))
+    ]);
+  } catch (e) {
+    host.innerHTML = '<div class="empty"><h3>مقدرتش أجيب النشاط</h3><p>' + esc(e && e.message === 'timeout' ? 'الطلب خد وقت أطول من المتوقع.' : (e && e.message) || 'حاول تاني.') + '</p>' +
+      '<button class="btn ghost" id="afRetry">حاول تاني</button></div>';
+    const b = host.querySelector('#afRetry');
+    if (b) b.onclick = () => { host.innerHTML = '<div class="muted" style="padding:16px">بيتحمّل…</div>'; renderActivityDiff(host); };
+    return;
+  }
   const people = new Map();
   [...(S.members || []), ...(S.agents || [])].forEach(p => people.set(p.id, p));
   const tasks = new Map((S.tasks || []).map(t => [t.id, t]));
