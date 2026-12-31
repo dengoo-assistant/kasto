@@ -260,6 +260,10 @@ html[dir="rtl"] .toolbar{inset-inline-start:auto;inset-inline-end:16px}
 
 /* live panel */
 .live{background:var(--panel);color:#fff;border-inline-start:1px solid var(--panel-line);display:flex;flex-direction:column;min-height:0;overflow:hidden}
+@media(min-width:1081px){
+  .proj-body{align-items:start}
+  .live{align-self:start;height:calc(100vh - 214px);max-height:calc(100vh - 214px);min-height:380px}
+}
 .live-h{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 10px}
 .live-h h3{font-size:14px}
 .live-state{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--green);font-weight:600}
