@@ -661,11 +661,15 @@ function renderCanvasTab(v) {
   body.append(cw);
   body.append(livePanel());
   v.append(body);
+  const holder = el('div', 'canvas-holder');
+  cw.parentNode.insertBefore(holder, cw);
+  holder.append(cw);
   CANVAS.mount(cw);
   const vs = viewSwitch();
   vs.classList.add('in-canvas');
-  // the switch owns its own row above the board: it never floats over a card
-  cw.parentNode.insertBefore(vs, cw);
+  // the switch owns its own row above the board, and the pair stays one grid cell so the canvas
+  // keeps the whole width it used to have
+  holder.insertBefore(vs, cw);
   mountLive(body.querySelector('.live'));
   // the header and the tab strip float over the canvas on a phone: fit once more after they settle,
   // so the first row opens below the tabs instead of half hidden behind them

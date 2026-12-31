@@ -1621,3 +1621,7 @@ html[data-theme="dark"] .tf-bar input,html[data-theme="dark"] .tf-bar select{bac
 .tr-list{display:flex;flex-direction:column;gap:6px;margin:6px 0 12px;max-height:320px;overflow:auto}
 .tr-row{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:11px;padding:8px 10px}
 .tr-b{flex:1 1 auto;font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* the switch and the canvas travel together as one cell of the board layout */
+.canvas-holder{display:flex;flex-direction:column;min-height:0;min-width:0;height:100%}
+.canvas-holder > .canvas-wrap{flex:1 1 auto;min-height:0}
