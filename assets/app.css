@@ -586,3 +586,11 @@ html[data-theme="dark"] .due{background:var(--surface-2)}
 html[data-theme="dark"] .due.soon{background:rgba(240,170,40,.18);color:#F0BE6A}
 html[data-theme="dark"] .due.late{background:rgba(232,74,74,.2);color:#FF9A94}
 html[data-theme="dark"] .due-row input[type=date]{background:var(--surface-2);color-scheme:dark}
+
+/* audit trail */
+.audit{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.audit li{display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-bottom:1px solid var(--line)}
+.audit li:last-child{border-bottom:0}
+.audit .aud-tx{font-size:12.5px;color:var(--ink-2);line-height:1.6}
+.audit .aud-tx b{color:var(--ink);font-weight:600}
+.audit .aud-tx i{display:block;font-style:normal;font-size:11px;color:var(--ink-3)}

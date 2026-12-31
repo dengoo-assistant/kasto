@@ -557,6 +557,7 @@ async function uploadFiles(item, fileList) {
       });
       if (!res.ok) throw new Error((await res.text()).slice(0, 120) || ('HTTP ' + res.status));
       await api('/rest/v1/item_files', { method: 'POST', body: JSON.stringify([{ item_id: item.id, project_id: item.project_id, path, name: file.name, mime: file.type || '', size: file.size, uploaded_by: S.me.id }]) });
+      logItem(item.id, 'attach', { name: file.name });
     } catch (e) { toast('المرفق مش اترفع: ' + e.message); }
   }
   delete FILES.signed[item.id];
@@ -568,9 +569,40 @@ async function deleteFile(f) {
   try {
     await api('/storage/v1/object/item-files/' + f.path, { method: 'DELETE' });
     await api('/rest/v1/item_files?id=eq.' + f.id, { method: 'DELETE' });
+    logItem(f.item_id, 'attach_del', { name: f.name });
     toast('اتشال المرفق');
     paintItem(f.item_id);
   } catch (e) { toast('مش اتشال: ' + e.message); }
+}
+
+/* ---------- audit trail ---------- */
+const EV_LABEL = {
+  note: (p) => 'كتب تعليق',
+  status: (p) => 'غيّر الحالة إلى «' + (p.to || '') + '»',
+  due: (p) => p.due ? 'حدّد موعد التسليم ' + p.due : 'شال موعد التسليم',
+  attach: (p) => 'رفع مرفق: ' + (p.name || ''),
+  attach_del: (p) => 'شال مرفق: ' + (p.name || ''),
+  resolve: () => 'علّم تعليق كمحلول',
+  unresolve: () => 'رجّع تعليق مفتوح',
+  created: () => 'أنشأ البند'
+};
+function logItem(itemId, type, payload) {
+  if (!itemId || !S.me) return Promise.resolve();
+  return api('/rest/v1/item_events', { method: 'POST', body: JSON.stringify([{ item_id: itemId, actor_id: S.me.id, type, payload: payload || {} }]) })
+    .then(() => { const h = $('#auditHost'); if (h && ITEMS.sel === itemId) paintEvents(itemId, h); })
+    .catch(() => { });
+}
+async function paintEvents(itemId, host) {
+  if (!host) return;
+  let rows = [];
+  try { rows = await api('/rest/v1/item_events?select=*,actor:actor_id(display_name,kind)&item_id=eq.' + itemId + '&order=created_at.desc&limit=25') || []; } catch { }
+  if (!host.isConnected) return;
+  if (!rows.length) { host.innerHTML = '<div class="muted" style="font-size:13px">مفيش حركة على البند لسه.</div>'; return; }
+  host.innerHTML = '<ol class="audit">' + rows.map(e => {
+    const a = e.actor || {}, label = (EV_LABEL[e.type] || (() => e.type))(e.payload || {});
+    return '<li><span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' +
+      '<span class="aud-tx"><b>' + esc(a.display_name || 'النظام') + '</b> ' + esc(label) + '<i>' + when(e.created_at) + '</i></span></li>';
+  }).join('') + '</ol>';
 }
 
 function paintItem(id) {
@@ -592,6 +624,7 @@ function paintItem(id) {
       (i.cap ? '<dt>تعليق الصورة</dt><dd>' + esc(i.cap) + '</dd>' : '') +
     '</dl>' +
     (i.img ? '<a class="shot" href="' + esc(i.img) + '" target="_blank" rel="noopener"><img src="' + esc(i.img) + '" alt="" loading="lazy"></a>' : '') +
+    '<h4 style="font-size:13.5px;margin:16px 0 8px">السجل</h4><div id="auditHost"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>' +
     '<div class="files-head"><h4 style="font-size:13.5px;margin:0">المرفقات</h4><label class="btn ghost sm" style="cursor:pointer">+ ضيف مرفق<input type="file" id="fileInput" multiple hidden></label></div>' +
     '<div id="filesHost" class="files-host"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>' +
     (ev.length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px">' + ev.map(e => '<a class="badge" href="' + esc(e.h) + '" target="_blank" rel="noopener">' + esc(e.t) + '</a>').join('') + '</div>' : '') +
@@ -600,15 +633,16 @@ function paintItem(id) {
     '<form class="note-form" id="noteForm"><textarea id="noteText" rows="2" placeholder="اكتب نوت… (Ctrl+Enter يحفظ)"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">حفظ</button></form>';
   $('#backList').onclick = () => paintItemsList();
   paintFiles(i.id, $('#filesHost'));
+  paintEvents(i.id, $('#auditHost'));
   const dueIn = $('#dueInput');
   if (dueIn) dueIn.onchange = async () => {
     const v = dueIn.value || null;
-    try { await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ due_at: v }) }); i.due_at = v; toast(v ? 'اتحفظ الموعد' : 'اتشال الموعد'); paintItem(i.id); paintItemsList(); }
+    try { await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ due_at: v }) }); i.due_at = v; logItem(i.id, 'due', { due: v }); toast(v ? 'اتحفظ الموعد' : 'اتشال الموعد'); paintItem(i.id); paintItemsList(); }
     catch (e) { toast('مش اتحفظ: ' + e.message); }
   };
   const dueClr = $('#dueClear');
   if (dueClr) dueClr.onclick = async () => {
-    try { await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ due_at: null }) }); i.due_at = null; paintItem(i.id); paintItemsList(); }
+    try { await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ due_at: null }) }); i.due_at = null; logItem(i.id, 'due', { due: null }); paintItem(i.id); paintItemsList(); }
     catch (e) { toast('مش اتحفظ: ' + e.message); }
   };
   const fi = $('#fileInput'); if (fi) fi.onchange = (e) => uploadFiles(i, e.target.files);
@@ -620,6 +654,7 @@ function paintItem(id) {
       await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ status: next }) });
       i.status = next;
       if (st === 'لسه فيها مشكلة') { await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ sev: 'عالي' }) }); i.sev = 'عالي'; }
+      logItem(i.id, 'status', { to: next });
       toast('اتحدّثت الحالة: ' + next);
       await refreshProject(); paintItem(i.id); paintItemsList();
     } catch (e) { toast('مش اتحفظ: ' + e.message); btn.disabled = false; }
@@ -1177,7 +1212,7 @@ async function route() {
     try {
       const patch = on ? { resolved_at: null, resolved_by: null } : { resolved_at: new Date().toISOString(), resolved_by: S.me ? S.me.id : null };
       await api('/rest/v1/notes?id=eq.' + id, { method: 'PATCH', body: JSON.stringify(patch) });
-      const n = S.notes.find(x => x.id === id); if (n) { n.resolved_at = patch.resolved_at; n.resolved_by = patch.resolved_by; }
+      const n = S.notes.find(x => x.id === id); if (n) { n.resolved_at = patch.resolved_at; n.resolved_by = patch.resolved_by; logItem(n.item_id, on ? 'unresolve' : 'resolve', {}); }
       toast(on ? 'التعليق رجع مفتوح' : 'التعليق اتعلّم كمحلول');
       if (ITEMS.sel) paintItem(ITEMS.sel);
     } catch (err) { toast('مش اتحفظ: ' + err.message); btn.disabled = false; }
