@@ -256,7 +256,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '133';
+const APP_V = '138';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -387,7 +387,8 @@ function buildFeed() {
 }
 
 /* ---------- shell ---------- */
-function showAuth() { $('#boot').hidden = true; $('#auth').hidden = false; $('#app').hidden = true; paintInviteBanner(); }
+function showAuth() {
+  try { initAuthArt(); } catch { } $('#boot').hidden = true; $('#auth').hidden = false; $('#app').hidden = true; paintInviteBanner(); }
 function showApp() { $('#boot').hidden = true; $('#auth').hidden = true; $('#app').hidden = false; paintShell(); startDomI18n(); translateDom(document.body); }
 
 function paintShell() {
@@ -1143,6 +1144,72 @@ function renderSettings(v) {
   { const f = el('div', 'muted'); f.style.cssText = 'font-size:11.5px;padding:2px 4px 18px'; f.innerHTML = '<span data-appver>Kasto v' + APP_V + '</span>'; v.append(f); }
 
   $('#logoutBtn').onclick = () => { stopRealtime(); saveSession(null); location.hash = ''; showAuth(); };
+}
+
+/* ---------- auth art: two cursors working the canvas ---------- */
+function initAuthArt() {
+  const stage = document.getElementById('artStage');
+  const chip = document.getElementById('artChip');
+  const human = document.getElementById('curHuman');
+  const agent = document.getElementById('curAgent');
+  const auth = document.getElementById('auth');
+  if (!stage || !chip || !human || !agent) return;
+  if (stage.dataset.wired) { if (window.__artStart) window.__artStart(); return; }
+  stage.dataset.wired = '1';
+  let raf = null;
+
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let CW = 190, CH = 36;
+  const measure = () => { CW = chip.offsetWidth || 190; CH = chip.offsetHeight || 36; };
+  requestAnimationFrame(measure);
+  window.addEventListener('resize', measure);
+  const B = (a, b, c, d, t) => { const u = 1 - t; return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d; };
+  const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  const seg = (p, a, b) => clamp01((p - a) / (b - a));
+  const D = 13000;
+
+  const put = (el, x, y, o) => {
+    el.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)';
+    if (o != null) el.style.opacity = o.toFixed(2);
+  };
+
+  function frame(now) {
+    if (auth && auth.hidden) { raf = null; return; }
+    if (reduce.matches) { chip.style.opacity = '.9'; chip.style.transform = 'translate3d(' + (stage.clientWidth * .5) + 'px,' + (stage.clientHeight * .58) + 'px,0)'; human.style.opacity = 0; agent.style.opacity = 0; raf = requestAnimationFrame(frame); return; }
+    const W = stage.clientWidth || 520, H = stage.clientHeight || 520;
+    const p = ((now % D) / D);
+    const restX = W * .52, restY = H * .60, grabX = W * .26, grabY = H * .30;
+
+    // chip: rest -> dragged (human) -> held -> back (agent)
+    let cx = restX, cy = restY, sc = 1;
+    if (p >= .32 && p < .58) { const k = ease(seg(p, .32, .58)); cx = B(restX, restX - W * .06, grabX + W * .08, grabX, k); cy = B(restY, restY - H * .12, grabY + H * .10, grabY, k); sc = 1 + .17 * k; }
+    else if (p >= .58 && p < .70) { cx = grabX; cy = grabY; sc = 1.17; }
+    else if (p >= .70 && p < .90) { const k = ease(seg(p, .70, .90)); cx = B(grabX, grabX + W * .10, restX - W * .06, restX, k); cy = B(grabY, grabY + H * .12, restY - H * .08, restY, k); sc = 1.17 - .17 * k; }
+    put(chip, cx, cy, .95);
+    chip.style.transform += ' scale(' + sc.toFixed(3) + ')';
+
+    // human cursor: arrives, drags, waits, leaves
+    let hx = -80, hy = H * .78, ho = 0;
+    if (p < .10) { ho = seg(p, .02, .10); hx = -60 + 30 * ho; }
+    else if (p < .32) { const k = ease(seg(p, .10, .32)); hx = B(-60, W * .05, grabX - W * .30, cx + CW - 16, k); hy = B(H * .80, H * .74, grabY + H * .26, cy + CH - 4, k); ho = 1; }
+    else if (p < .70) { hx = cx + CW - 16; hy = cy + CH - 4; ho = 1; }
+    else if (p < .94) { const k = ease(seg(p, .70, .94)); hx = B(cx + CW - 16, cx - W * .10, W * .10, -70, k); hy = B(cy + CH - 4, cy + H * .10, H * .70, H * .9, k); ho = 1 - seg(p, .86, .94); }
+    else { ho = 0; }
+    put(human, hx, hy, ho);
+
+    // agent cursor: follows the human's work, returns the chip
+    let ax = W + 40, ay = H * .18, ao = 0;
+    if (p < .50) { ao = 0; ax = W + 30; ay = H * .20; }
+    else if (p < .72) { const k = ease(seg(p, .50, .72)); ax = B(W + 30, W * .78, grabX + W * .34, cx + CW - 4, k); ay = B(H * .16, H * .10, grabY - H * .14, cy + CH + 4, k); ao = seg(p, .50, .58); }
+    else if (p < .92) { const k = ease(seg(p, .72, .92)); ax = B(cx + CW - 4, cx + W * .12, restX + W * .10, restX + CW - 6, k); ay = B(cy + CH + 4, cy - H * .10, restY - H * .10, restY + CH + 2, k); ao = 1 - seg(p, .88, .96); }
+    else { ao = 0; }
+    put(agent, ax, ay, ao);
+
+    raf = requestAnimationFrame(frame);
+  }
+  window.__artStart = () => { if (!raf) raf = requestAnimationFrame(frame); };
+  window.__artStart();
 }
 
 /* ---------- items slide-over ---------- */
