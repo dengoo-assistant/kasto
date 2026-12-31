@@ -3920,7 +3920,7 @@ function attachMentions(ta) {
     // under the field if it fits, above it when the field sits near the bottom of the window or a
     // modal - a list that runs off the edge is the same bug as the phone one
     box.style.width = w + 'px'; box.style.left = left + 'px';
-    box.style.maxHeight = Math.max(160, Math.min(280, window.innerHeight - 24)) + 'px';
+    box.style.maxHeight = Math.max(160, Math.min(340, window.innerHeight - 24)) + 'px';
     const below = r.bottom + 6;
     box.style.top = below + 'px';
     // measure once it is on screen, then move it above the field if it would run off the window
