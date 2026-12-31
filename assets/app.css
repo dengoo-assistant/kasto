@@ -271,6 +271,9 @@ html[dir="rtl"] .toolbar{inset-inline-start:auto;inset-inline-end:16px}
   .zoom-pill button{width:32px;height:32px}
   .zoom-pill .pct{min-width:50px;font-size:12px}
   .proj-body{padding-bottom:calc(168px + env(safe-area-inset-bottom))}
+  /* the board card list already ends above #view's own bottom padding, so the
+     body padding there only made a long empty tail under the last card */
+  .proj-body.board{padding-bottom:0}
   .sheet-fab{bottom:calc(88px + env(safe-area-inset-bottom))}
 }
 
@@ -368,7 +371,7 @@ pre{background:#F7F5FF;border:1px solid var(--line);border-radius:10px;padding:1
 /* ---------- canvas in flow mode (narrow / short screens) ---------- */
 .canvas-wrap.flow{overflow:visible;min-height:0;cursor:default}
 .canvas-wrap.flow .wires{display:none}
-.canvas-wrap.flow .canvas{position:static;transform:none!important;display:grid;gap:12px;padding:14px 16px calc(150px + env(safe-area-inset-bottom))}
+.canvas-wrap.flow .canvas{position:static;transform:none!important;display:grid;gap:12px;padding:14px 16px calc(24px + env(safe-area-inset-bottom))}
 .canvas-wrap.flow .card-abs{position:relative;left:auto!important;top:auto!important;width:auto;max-width:none;cursor:pointer;padding:13px 15px}
 .canvas-wrap.flow .imgcard{padding:0}
 .canvas-wrap.flow .imgcard img{height:180px}
