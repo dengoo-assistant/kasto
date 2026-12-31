@@ -253,6 +253,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
+const APP_V = '94';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -559,7 +560,9 @@ function when(iso) {
 }
 
 /* ---------- tasks / activity / members ---------- */
-const statusLabel = (s) => ({ open: 'مفتوح', in_progress: 'شغال', blocked: 'متوقف', review: 'مراجعة', done: 'خلص', canceled: 'ملغي' }[s] || s);
+const STATUS_AR = { open: 'مفتوح', in_progress: 'شغال', blocked: 'متوقف', review: 'مراجعة', done: 'خلص', canceled: 'ملغي' };
+const STATUS_EN = { open: 'Open', in_progress: 'Active', blocked: 'Paused', review: 'Review', done: 'Done', canceled: 'Cancelled' };
+const statusLabel = (s) => ((LANG === 'en' ? STATUS_EN : STATUS_AR)[s] || s);
 
 function taskRow(t) {
   const a = t.assignee;
@@ -1062,6 +1065,8 @@ function renderSettings(v) {
   }
   wrap.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang));
   v.append(wrap);
+  { const f = el('div', 'muted'); f.style.cssText = 'font-size:11.5px;padding:2px 4px 18px'; f.innerHTML = '<span data-appver>Kasto v' + APP_V + '</span>'; v.append(f); }
+
   $('#logoutBtn').onclick = () => { stopRealtime(); saveSession(null); location.hash = ''; showAuth(); };
 }
 
@@ -2100,4 +2105,38 @@ function toggleSide(open) {
   const s = $('#side'); if (!s) return;
   s.classList.toggle('open', open);
   $('#scrim').hidden = !open;
+}
+
+/* ---------- app version + service worker update prompt ---------- */
+function paintVersion() {
+  document.querySelectorAll('[data-appver]').forEach(el => { el.textContent = 'Kasto v' + APP_V; });
+}
+function showUpdateBar(reg) {
+  if (document.getElementById('upBar')) return;
+  const bar = document.createElement('div');
+  bar.id = 'upBar';
+  bar.className = 'upbar';
+  bar.innerHTML = '<span>' + (LANG === 'en' ? 'A new version is ready' : 'فيه تحديث جديد') + '</span>' +
+    '<button class="btn primary sm" id="upGo">' + (LANG === 'en' ? 'Refresh' : 'تحديث') + '</button>';
+  document.body.appendChild(bar);
+  document.getElementById('upGo').onclick = () => {
+    try { if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch { }
+    setTimeout(() => location.reload(), 300);
+  };
+}
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', async () => {
+    try {
+      const reg = await navigator.serviceWorker.register('sw.js');
+      if (reg.waiting && navigator.serviceWorker.controller) showUpdateBar(reg);
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        if (!nw) return;
+        nw.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) showUpdateBar(reg);
+        });
+      });
+      setInterval(() => { reg.update().catch(() => { }); }, 30 * 60 * 1000);
+    } catch { }
+  });
 }
