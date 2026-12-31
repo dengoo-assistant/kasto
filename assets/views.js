@@ -260,7 +260,7 @@ function renderAltView(mode) {
       (items.length > 3 ? '<span class="cal-more">+' + (items.length - 3) + '</span>' : '');
     grid.append(cell);
   }
-  wireCalDrag(cal, y, m);
+  wireCalDrag(grid, y, m);
   cal.append(grid);
   host.append(cal);
   return host;
