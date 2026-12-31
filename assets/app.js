@@ -2286,8 +2286,9 @@ function renderSettings(v) {
       Object.keys(row).forEach(k => { if (!['id', 'created_at', 'updated_at', 'project_id'].includes(k)) out[k] = row[k]; });
       return out;
     };
-    $('#dupBtn').onclick = async () => {
-      const b = $('#dupBtn'); b.disabled = true; const was = b.textContent; b.textContent = 'بينسخ…';
+    const dupBtn = dup.querySelector('#dupBtn');
+    dupBtn.onclick = async () => {
+      const b = dupBtn; b.disabled = true; const was = b.textContent; b.textContent = 'بينسخ…';
       try {
         const name = (S.project.name || 'مشروع') + ' (نسخة)';
         const slug = ((S.project.slug || 'board') + '-copy-' + Date.now().toString(36)).slice(0, 40);
