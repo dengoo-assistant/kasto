@@ -3917,7 +3917,14 @@ function attachMentions(ta) {
     const r = ta.getBoundingClientRect();
     const w = Math.min(300, window.innerWidth - 16);
     let left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
-    box.style.width = w + 'px'; box.style.left = left + 'px'; box.style.top = (r.bottom + 6) + 'px';
+    // under the field if it fits, above it when the field sits near the bottom of the window or a
+    // modal - a list that runs off the edge is the same bug as the phone one
+    const h = box.offsetHeight || 240;
+    const below = r.bottom + 6;
+    const above = r.top - h - 6;
+    const top = (below + h > window.innerHeight - 8 && above > 8) ? above : below;
+    box.style.width = w + 'px'; box.style.left = left + 'px'; box.style.top = top + 'px';
+    box.style.maxHeight = Math.max(160, Math.min(280, window.innerHeight - 24)) + 'px';
   };
   const close = () => {
     box.hidden = true; st.at = -1;
