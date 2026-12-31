@@ -48,12 +48,50 @@ Deno.serve(async (req) => {
   const uid = u.user.id;
 
   const body = await req.json().catch(() => ({}));
-  const { project_id, name, channel = "poll", url } = body;
-  if (!project_id || !name) return json({ error: "project_id and name required" }, 400);
+  const { project_id, name, channel = "poll", url, action, agent_id } = body;
+  if (!project_id) return json({ error: "project_id required" }, 400);
 
   const { data: member } = await db.from("project_members")
     .select("role").eq("project_id", project_id).eq("profile_id", uid).maybeSingle();
   if (!member || !["owner", "admin"].includes(member.role)) return json({ error: "forbidden" }, 403);
+
+  /* ---------- key management: list / rotate / revoke, one agent at a time ---------- */
+  if (action) {
+    const agentIds = (await db.from("project_members").select("profile_id").eq("project_id", project_id)).data ?? [];
+    const ids = agentIds.map((m: any) => m.profile_id);
+    const agents = (await db.from("profiles").select("id, handle, display_name, kind").in("id", ids)).data ?? [];
+    const agentOnly = agents.filter((a: any) => a.kind === "agent");
+
+    if (action === "keys") {
+      const keys = (await db.from("agent_keys")
+        .select("id, agent_id, prefix, scopes, created_at, last_used_at, revoked_at")
+        .in("agent_id", agentOnly.map((a: any) => a.id))).data ?? [];
+      return json({ ok: true, agents: agentOnly, keys });
+    }
+
+    if (!agent_id || !agentOnly.some((a: any) => a.id === agent_id)) return json({ error: "unknown agent" }, 400);
+    const now = new Date().toISOString();
+
+    if (action === "revoke") {
+      await db.from("agent_keys").update({ revoked_at: now }).eq("agent_id", agent_id).is("revoked_at", null);
+      return json({ ok: true, revoked: true, agent_id });
+    }
+
+    if (action === "rotate") {
+      // the old key stops working in the same statement that mints the new one
+      await db.from("agent_keys").update({ revoked_at: now }).eq("agent_id", agent_id).is("revoked_at", null);
+      const raw = "dgo_live_" + [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const { error: kErr } = await db.from("agent_keys").insert({
+        agent_id, prefix: raw.slice(0, 16), key_hash: await sha256(raw), scopes: ["read", "comment", "status"],
+      });
+      if (kErr) return json({ error: kErr.message }, 400);
+      return json({ ok: true, key: raw, agent_id, hint: "احفظ المفتاح دلوقتي — مش هيظهر تاني." });
+    }
+
+    return json({ error: "unknown action" }, 400);
+  }
+
+  if (!name) return json({ error: "name required" }, 400);
 
   const base = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 24) || "agent";
   const handle = `${base}-${Math.random().toString(36).slice(2, 6)}`;
@@ -91,5 +129,9 @@ Deno.serve(async (req) => {
     verified = !!ch;
   }
 
-  return json({ ok: true, key: raw, agent: profile, channel, verified, detail, hint: "احفظ المفتاح دلوقتي — مش هيظهر تاني." });
+  return json({
+    ok: true, key: raw, agent: profile, channel, verified, detail,
+    scopes: ["read", "comment", "status"],
+    hint: "احفظ المفتاح دلوقتي — مش هيظهر تاني.",
+  });
 });

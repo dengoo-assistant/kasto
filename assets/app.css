@@ -1025,3 +1025,12 @@ html[dir="ltr"] .art-note{direction:ltr;text-align:left}
 /* the working cursor of an agent that acted recently */
 .peer-cursor.agent-work{z-index:7;opacity:.96;transition:transform 2.2s cubic-bezier(.4,.1,.3,1)}
 .peer-cursor.agent-work .lbl{background:var(--agent);padding:2px 9px 2px 3px}
+
+/* per-agent keys: what the key is, when it last worked, whether it still does */
+.akey{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:5px;font-size:11.5px}
+.akey-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;background:var(--line-2);border-radius:6px;padding:2px 6px;color:var(--ink)}
+.akey-state{font-size:10.5px;font-weight:700;border-radius:999px;padding:1px 7px}
+.akey-state.is-live{background:rgba(52,211,153,.16);color:#1F9D63}
+.akey-state.is-dead{background:rgba(255,107,74,.16);color:#D9502F}
+.akey-scopes{font-size:11px}
+.item-card .row{flex-wrap:wrap}

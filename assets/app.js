@@ -279,7 +279,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '159';
+const APP_V = '162';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -1043,7 +1043,8 @@ function renderMembersTab(v) {
     c.innerHTML = '<div class="row">' + avatarHTML(m, 'lg') +
       '<div style="flex:1"><div style="font-weight:600">' + esc(m.display_name) + (m.kind === 'agent' ? ' <span class="live-ai">AI</span>' : '') + '</div>' +
       '<div class="muted" style="font-size:12.5px"><span class="handle">@' + esc(m.handle) + '</span>' + (on ? ' · <span class="on-txt">أونلاين</span>' : '') + '</div></div>' +
-      '<span class="badge ' + (m.kind === 'agent' ? 'warn' : 'info') + '">' + (m.kind === 'agent' ? 'وكيل' : roleLabel(m.role)) + '</span></div>';
+      '<span class="badge ' + (m.kind === 'agent' ? 'warn' : 'info') + '">' + (m.kind === 'agent' ? 'وكيل' : roleLabel(m.role)) + '</span>' +
+      (m.kind === 'agent' ? '<button class="btn ghost sm danger" data-del-agent="' + m.id + '" title="احذف الوكيل">حذف</button>' : '') + '</div>';
     return c;
   };
   const group = (title, sub, list, cls) => {
@@ -1056,9 +1057,11 @@ function renderMembersTab(v) {
     return sec;
   };
   const g = el('div', 'member-groups');
+  g.querySelectorAll && null;
   g.append(group('البشر', 'حسابات بإيميل وباسورد', humans, 'g-humans'));
   g.append(group('الوكلاء', 'بيشتغلوا بمفتاح API', agents, 'g-agents'));
   if (!S.members.length) g.innerHTML = '<div class="empty"><h3>لسه لوحدك</h3><p>ابعت دعوة أو ضيف وكيل.</p></div>';
+  g.querySelectorAll('[data-del-agent]').forEach(b => b.onclick = () => deleteAgent(b));
   wrap.append(g);
   const invWrap = el('div', 'pad');
   invWrap.innerHTML = '<div class="spread" style="margin:6px 0 10px"><h2 style="font-size:15px">الدعوات</h2><span class="muted" style="font-size:12px">اللينك بيشتغل مرة واحدة</span></div><div id="invitesHost"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>';
@@ -1139,9 +1142,32 @@ function renderAgents(v) {
   S.agents.forEach(a => {
     const row = el('div', 'item-card');
     row.innerHTML = '<div class="row"><span class="avatar agent lg">' + esc(initials(a.display_name)) + '</span>' +
-      '<div style="flex:1"><b>' + esc(a.display_name) + '</b><div class="muted" style="font-size:12px"><span class="handle">@' + esc(a.handle) + '</span></div></div><span class="badge warn">وكيل</span></div>';
+      '<div style="flex:1"><b>' + esc(a.display_name) + '</b><div class="muted" style="font-size:12px"><span class="handle">@' + esc(a.handle) + '</span></div>' +
+      '<div class="akey" data-key-of="' + a.id + '"><span class="akey-pre muted">بيتحمّل…</span></div></div>' +
+      '<span class="badge warn">وكيل</span>' +
+      '<button class="btn ghost sm" data-rotate="' + a.id + '" title="جدّد المفتاح">تجديد</button>' +
+      '<button class="btn ghost sm danger" data-revoke="' + a.id + '" title="ألغِ المفتاح">إلغاء</button>' +
+      '<button class="btn ghost sm danger" data-del-agent="' + a.id + '" title="احذف الوكيل">حذف</button></div>';
     list.append(row);
   });
+  list.querySelectorAll('[data-rotate]').forEach(b => b.onclick = async () => {
+    if (!confirm('تجديد المفتاح؟ المفتاح القديم هيبطّل يشتغل فورًا.')) return;
+    b.disabled = true;
+    try { const d = await adminApi({ action: 'rotate', project_id: S.project.id, agent_id: b.dataset.rotate }); showNewKey(d.key, ['read', 'comment', 'status']); }
+    catch (e) { toast('مش اتعمل: ' + e.message); }
+    b.disabled = false;
+    paintAgentKeys();
+  });
+  list.querySelectorAll('[data-revoke]').forEach(b => b.onclick = async () => {
+    if (!confirm('إلغاء المفتاح؟ الوكيل هيقف لحد ما تعمله تجديد.')) return;
+    b.disabled = true;
+    try { await adminApi({ action: 'revoke', project_id: S.project.id, agent_id: b.dataset.revoke }); toast('المفتاح اتلغى'); }
+    catch (e) { toast('مش اتعمل: ' + e.message); }
+    b.disabled = false;
+    paintAgentKeys();
+  });
+  paintAgentKeys();
+  list.querySelectorAll('[data-del-agent]').forEach(b => b.onclick = () => deleteAgent(b));
   wrap.append(list);
   const c = el('div', 'card'); c.style.marginTop = '16px';
   c.innerHTML = '<h3>اربط وكيلك</h3><p class="muted" style="margin:6px 0 10px">أي وكيل بيشتغل بمفتاح واحد ونداء HTTP واحد. مفيش SDK ومفيش تسجيل.</p>' +
@@ -2187,15 +2213,13 @@ function modalTask() {
   $('#tCancel').onclick = closeModal;
   const upd = () => { const m = S.members.find(x => x.id === $('#tWho').value); $('#tKind').textContent = m ? (m.kind === 'agent' ? 'وكيل — هيوصله بينج' : 'بشري') : '—'; };
   $('#tWho').onchange = upd; upd();
-  $('#tSave').onclick = async () => {
+  busyOnce($('#tSave'), async () => {
     const title = $('#tTitle').value.trim(); if (!title) return toast('اكتب عنوان التاسك');
     const who = $('#tWho').value || null;
-    try {
-      const rows = await api('/rest/v1/tasks', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify([{ project_id: S.project.id, title, body: $('#tBody').value.trim() || null, assignee_id: who, created_by: S.me.id }]) });
-      closeModal(); toast('اتعمل التاسك'); await refreshProject();
-      if (who) { const m = S.members.find(x => x.id === who); if (m && m.kind === 'agent') notifyAgent(rows[0].id); }
-    } catch (e) { toast('مش اتعمل: ' + e.message); }
-  };
+    const rows = await api('/rest/v1/tasks', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify([{ project_id: S.project.id, title, body: $('#tBody').value.trim() || null, assignee_id: who, created_by: S.me.id }]) });
+    closeModal(); toast('اتعمل التاسك'); await refreshProject();
+    if (who) { const m = S.members.find(x => x.id === who); if (m && m.kind === 'agent') notifyAgent(rows[0].id); }
+  });
 }
 
 async function notifyAgent(taskId) {
@@ -2290,6 +2314,79 @@ function modalInvite() {
   };
 }
 
+
+
+
+/* what the board knows about each agent's key: prefix, last use, whether it still works */
+async function paintAgentKeys() {
+  const host = document.querySelectorAll('[data-key-of]');
+  if (!host.length || !S.project) return;
+  let data;
+  try { data = await adminApi({ action: 'keys', project_id: S.project.id }); }
+  catch (e) { host.forEach(h => h.innerHTML = '<span class="akey-pre muted">تعذّر تحميل حالة المفاتيح</span>'); return; }
+  const byAgent = new Map();
+  (data.keys || []).forEach(k => { if (!byAgent.has(k.agent_id)) byAgent.set(k.agent_id, k); });
+  host.forEach(h => {
+    const k = byAgent.get(h.dataset.keyOf);
+    if (!k) { h.innerHTML = '<span class="akey-pre muted">مفيش مفتاح</span>'; return; }
+    const dead = !!k.revoked_at;
+    const used = k.last_used_at ? ('آخر استخدام ' + when(k.last_used_at)) : 'لسه ما اتستخدمش';
+    h.innerHTML = '<code class="akey-code">' + esc(k.prefix) + '…</code>' +
+      '<span class="akey-state ' + (dead ? 'is-dead' : 'is-live') + '">' + (dead ? 'ملغي' : 'شغال') + '</span>' +
+      '<span class="muted">' + esc(used) + '</span>' +
+      '<span class="akey-scopes muted">' + esc(scopesLine(k.scopes)) + '</span>';
+  });
+}
+
+/* removing an agent: used from the members tab and the agents page */
+async function deleteAgent(btn) {
+  const a = (S.agents || []).find(x => x.id === btn.dataset.delAgent);
+  if (!a) return;
+  if (!confirm('تحذف الوكيل «' + a.display_name + '»؟ المفتاح بتاعه هيبطّل يشتغل.')) return;
+  btn.disabled = true;
+  try { await api('/rest/v1/project_members?id=eq.' + a.id, { method: 'DELETE' }); toast('اتحذف'); await refreshProject(); }
+  catch (e) { btn.disabled = false; toast('مش اتحذف: ' + e.message); }
+}
+
+/* a create button fires once, however fast the click lands */
+function busyOnce(btn, fn) {
+  if (!btn) return;
+  btn.onclick = async () => {
+    if (btn.dataset.busy) return;
+    btn.dataset.busy = '1';
+    const label = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'بيتعمل…';
+    try { await fn(); }
+    catch (e) { toast('مش اتعمل: ' + (e && e.message ? e.message : e)); }
+    finally { delete btn.dataset.busy; btn.disabled = false; btn.textContent = label; }
+  };
+}
+
+
+/* admin-api: create agents and manage their keys (one key per agent, hashed server-side) */
+async function adminApi(body) {
+  const r = await fetch(CFG.url + '/functions/v1/admin-api/', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + S.session.access_token },
+    body: JSON.stringify(body)
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || ('failed ' + r.status));
+  return d;
+}
+const SCOPES_AR = { read: 'Inbox', comment: 'المهام والردود', status: 'تأكيد الاستلام' };
+const scopesLine = (list) => 'المفتاح ده بيوصل لـ: ' + (list || ['read', 'comment', 'status']).map(x => SCOPES_AR[x] || x).join(' · ');
+function showNewKey(key, scopes) {
+  openModal('<h2>المفتاح جاهز</h2><p class="muted">المفتاح بيظهر مرة واحدة بس. لو ضاع، اعمل تجديد من صفحة الوكلاء.</p>' +
+    '<pre id="newKey">' + esc(key) + '</pre>' +
+    '<p class="muted" style="font-size:12.5px">' + esc(scopesLine(scopes)) + '</p>' +
+    '<div class="actions"><button class="btn primary" id="copyKey">انسخ المفتاح</button><button class="btn ghost" id="done">تم</button></div>');
+  const cp = $('#copyKey');
+  if (cp) cp.onclick = () => { navigator.clipboard.writeText(key).then(() => { cp.textContent = 'اتنسخ'; }).catch(() => { }); };
+  $('#done').onclick = closeModal;
+}
+
 function modalAgent() {
   if (!S.project) return toast('افتح مشروع الأول');
   openModal('<h2>وكيل جديد</h2><div class="form-grid">' +
@@ -2301,16 +2398,11 @@ function modalAgent() {
   let ch = 'webhook';
   $$('[data-ch]').forEach(b => b.onclick = () => { ch = b.dataset.ch; $$('[data-ch]').forEach(x => x.classList.toggle('on', x === b)); $('#urlRow').hidden = ch !== 'webhook'; });
   $('#aCancel').onclick = closeModal;
-  $('#aSave').onclick = async () => {
-    try {
-      const r = await fetch(CFG.url + '/functions/v1/admin-api/', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + S.session.access_token }, body: JSON.stringify({ project_id: S.project.id, name: $('#aName').value.trim(), channel: ch, url: $('#aUrl').value.trim() || null }) });
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'failed');
-      openModal('<h2>الوكيل جاهز</h2><p class="muted">المفتاح بيظهر مرة واحدة. احفظه عند الوكيل.</p><pre>' + esc(d.key) + '</pre><div class="actions"><button class="btn ghost" id="done">تم</button></div>');
-      $('#done').onclick = closeModal;
-      await refreshProject();
-    } catch (e) { toast('مش اتعمل: ' + e.message); }
-  };
+  busyOnce($('#aSave'), async () => {
+    const d = await adminApi({ project_id: S.project.id, name: $('#aName').value.trim(), channel: ch, url: $('#aUrl').value.trim() || null });
+    showNewKey(d.key, d.scopes);
+    await refreshProject();
+  });
 }
 
 const TEMPLATES = {
