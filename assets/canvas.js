@@ -268,11 +268,19 @@ const CANVAS = {
         byId.forEach((c, id) => {
           (DEPS.of(id) || []).forEach(bid => {
             const B = byId.get(bid); if (!B) return;
-            const ax = (parseFloat(c.style.left) || 0) + c.offsetWidth / 2;
-            const ay = (parseFloat(c.style.top) || 0) + c.offsetHeight / 2;
-            const bx = (parseFloat(B.style.left) || 0) + B.offsetWidth / 2;
-            const by = (parseFloat(B.style.top) || 0) + B.offsetHeight / 2;
-            depD += 'M' + ax + ' ' + ay + ' L' + bx + ' ' + by + ' ';
+            const ax0 = (parseFloat(c.style.left) || 0) + c.offsetWidth / 2;
+            const ay0 = (parseFloat(c.style.top) || 0) + c.offsetHeight / 2;
+            const bx0 = (parseFloat(B.style.left) || 0) + B.offsetWidth / 2;
+            const by0 = (parseFloat(B.style.top) || 0) + B.offsetHeight / 2;
+            // trim both ends so the edge shows in the gap between the two cards, not under them
+            const dx = bx0 - ax0, dy = by0 - ay0;
+            const len = Math.hypot(dx, dy) || 1;
+            const padA = Math.min(len / 2.4, Math.max(c.offsetWidth, c.offsetHeight) / 2 + 6);
+            const padB = Math.min(len / 2.4, Math.max(B.offsetWidth, B.offsetHeight) / 2 + 6);
+            const ux = dx / len, uy = dy / len;
+            const ax = ax0 + ux * padA, ay = ay0 + uy * padA;
+            const bx = bx0 - ux * padB, by = by0 - uy * padB;
+            if (len > padA + padB + 4) depD += 'M' + Math.round(ax) + ' ' + Math.round(ay) + ' L' + Math.round(bx) + ' ' + Math.round(by) + ' ';
           });
         });
       }
