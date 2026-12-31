@@ -1260,6 +1260,7 @@ async function openTask(id) {
       RECURS.map(([k, l]) => '<option value="' + k + '"' + ((t.recurrence || '') === k ? ' selected' : '') + '>' + l + '</option>').join('') +
     '</select><span class="muted" id="tdRecHint">' + (t.recurrence ? 'لما البند يخلص هيتعمل نسخة جديدة لوحدها' : '') + '</span></div>' +
     (MODEL.ready() ? '' : '<div class="td-nokey">مفتاح الموديل مش متظبط — الوكيل مش هيرد على المنشن. ظبطه من <b>الإعدادات → المفاتيح</b>.</div>') +
+    '<div class="td-fields" id="tdFields"></div>' +
     '<div class="td-deps" id="tdDeps"></div>' +
     '<div class="td-subs" id="tdSubs"></div>' +
     '<h4 style="font-size:13.5px;margin:16px 0 8px">التعليقات</h4><div id="tdComments"><div class="skel skel-line"></div><div class="skel skel-line short"></div></div>' +
@@ -1287,6 +1288,7 @@ async function openTask(id) {
   loadHistory();
   paintSubtasks(id);
   paintDeps(id);
+  paintTaskFields(t, document.getElementById('tdFields'));
   $('#tdForm').onsubmit = async (e) => {
     e.preventDefault();
     const body = ($('#tdText').value || '').trim(); if (!body) return;
@@ -1507,8 +1509,9 @@ function money(v) {
 const CF_TYPES = { text: 'نص', select: 'اختيار من قائمة', number: 'رقم', date: 'تاريخ', amount: 'مبلغ' };
 const cfTypeLabel = (k) => LANG === 'en' ? ({ text: 'Text', select: 'Select', number: 'Number', date: 'Date', amount: 'Amount' }[k] || k) : (CF_TYPES[k] || k);
 
-function paintCustomFields(i, host) {
+function paintCustomFields(i, host, table) {
   if (!host) return;
+  const tbl = table || 'items';
   const defs = projectFields();
   if (!defs.length) { host.innerHTML = ''; return; }
   const vals = (i.fields && typeof i.fields === 'object') ? i.fields : {};
@@ -1533,12 +1536,21 @@ function paintCustomFields(i, host) {
     const next = Object.assign({}, (i.fields && typeof i.fields === 'object') ? i.fields : {});
     if (v) next[k] = v; else delete next[k];
     try {
-      await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ fields: next }) });
-      i.fields = next; logItem(i.id, 'field', { key: k, label: def.label || k, value: v || '—' }); toast('اتحفظ');
+      await api('/rest/v1/' + tbl + '?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ fields: next }) });
+      i.fields = next;
+      if (tbl === 'items') logItem(i.id, 'field', { key: k, label: def.label || k, value: v || '—' });
+      else logEvent(i.id, 'field', { key: k, label: def.label || k, value: v || '—' });
+      toast('اتحفظ');
       // an amount reads better with the formatted figure under the box, so repaint after the save
-      if (def.type === 'amount') paintCustomFields(i, host);
+      if (def.type === 'amount') paintCustomFields(i, host, tbl);
     } catch (e) { toast('مش اتحفظ: ' + e.message); }
   });
+}
+
+/* the same field definitions, filled in on a task */
+function paintTaskFields(t, host) {
+  if (!host) return;
+  paintCustomFields(t, host, 'tasks');
 }
 
 const WH_FORMATS = { json: 'JSON (للأنظمة)', slack: 'Slack / Mattermost', text: 'نص عادي' };

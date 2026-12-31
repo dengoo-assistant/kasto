@@ -1585,3 +1585,8 @@ html[data-theme="dark"] .td-dep-add select{background:var(--surface);border-colo
 .vs-x{border:0;background:none;color:var(--ink-3);font-size:13px;cursor:pointer;font-family:inherit;padding:0 3px;line-height:1}
 .vs-x:hover{color:#c0392b}
 html[data-theme="dark"] .vs-chip{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.14);color:#D9D4E8}
+
+.td-fields{margin-top:14px}
+.td-fields .cf-item{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.td-fields h4{font-size:13.5px;margin:0 0 8px}
+@media (max-width:560px){ .td-fields .cf-item{grid-template-columns:1fr} }
