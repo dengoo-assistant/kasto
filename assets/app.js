@@ -29,6 +29,74 @@ async function api(path, opts = {}) {
 }
 
 /* ---------- auth ---------- */
+/* ---------- language / direction ---------- */
+const I18N = {
+  ar: {
+    nav_home: 'الرئيسية', nav_mytasks: 'مهامي', nav_projects: 'مشاريعي', nav_team: 'فريقي',
+    nav_agents: 'وكلاء الذكاء الاصطناعي', nav_settings: 'الإعدادات',
+    auth_in: 'دخول', auth_up: 'حساب جديد',
+    tab_canvas: 'الكانفس', tab_tasks: 'المهام', tab_activity: 'النشاط',
+    tab_fields: 'الحقول', tab_integrations: 'التكاملات', tab_members: 'الأعضاء',
+    lang_title: 'اللغة والاتجاه', lang_note: 'العربي هو الافتراضي. الإنجليزي بيحوّل الواجهة لاتجاه LTR.',
+    lang_ar: 'العربي (RTL)', lang_en: 'English (LTR)',
+    set_title: 'الإعدادات', set_logout: 'تسجيل خروج', set_human: 'بشري', set_agent: 'وكيل',
+    share_title: 'لينك عرض للضيف', share_note: 'قراءة فقط — بدون تسجيل دخول وبدون أي تعديل.',
+    share_on: 'اعمل لينك', share_copy: 'نسخ', share_new: 'جدّد اللينك', share_off: 'وقّفه',
+    proj_title: 'مشاريعي', proj_note: 'اختار مشروع تدخل على كانفسه.', proj_new: '+ مشروع جديد',
+    proj_empty_t: 'مفيش مشاريع بعد', proj_empty_p: 'اعمل أول مشروع وابدأ تكلّف شغل.',
+    item_word: 'بند', done_word: 'اتحل',
+    wh_title: 'التكاملات', wh_note: 'وصّل المشروع بأنظمتك: أي رابط بيستقبل Webhook، أو قناة Slack.',
+    wh_label: 'الاسم', wh_type: 'النوع', wh_url: 'الرابط', wh_add: 'ضيف Webhook',
+    wh_empty_t: 'مفيش تكاملات', wh_empty_p: 'ضيف رابط Webhook وهيبعتله كل بند جديد أو تغيير حالة.',
+    wh_active: 'شغال', wh_paused: 'موقوف', wh_del: 'امسح', wh_never: 'لسه مبعتش', wh_last: 'آخر إرسال ',
+    f_title: 'حقول مخصّصة', f_note: 'عرّف حقول على المشروع، وبعدها املاها في أي بند من تفاصيل البند.',
+    f_label: 'اسم الحقل', f_type: 'النوع', f_opts: 'الخيارات (بينهم فاصلة)', f_add: 'ضيف الحقل',
+    f_empty_t: 'مفيش حقول لسه', f_empty_p: 'ابدأ بحقل زي «الإصدار» أو «المنصة».', f_del: 'امسح',
+    f_item_title: 'حقول المشروع',
+    wh_fmt_json: 'JSON (للأنظمة)', wh_fmt_slack: 'Slack / Mattermost', wh_fmt_text: 'نص عادي',
+    wh_label_ph: 'مثال: قناة الفريق', f_label_ph: 'مثال: الإصدار', f_opts_ph: 'عالي, متوسط, منخفض'
+  },
+  en: {
+    nav_home: 'Home', nav_mytasks: 'My tasks', nav_projects: 'Projects', nav_team: 'Team',
+    nav_agents: 'AI agents', nav_settings: 'Settings',
+    auth_in: 'Sign in', auth_up: 'Create account',
+    tab_canvas: 'Canvas', tab_tasks: 'Tasks', tab_activity: 'Activity',
+    tab_fields: 'Fields', tab_integrations: 'Integrations', tab_members: 'Members',
+    lang_title: 'Language & direction', lang_note: 'Arabic is the default. English switches the UI to LTR.',
+    lang_ar: 'العربي (RTL)', lang_en: 'English (LTR)',
+    set_title: 'Settings', set_logout: 'Sign out', set_human: 'Human', set_agent: 'Agent',
+    share_title: 'Guest view link', share_note: 'Read only — no sign-in, no edits.',
+    share_on: 'Create link', share_copy: 'Copy', share_new: 'Rotate link', share_off: 'Disable',
+    proj_title: 'Projects', proj_note: 'Pick a project to open its canvas.', proj_new: '+ New project',
+    proj_empty_t: 'No projects yet', proj_empty_p: 'Create your first project and start assigning work.',
+    item_word: 'items', done_word: 'done',
+    wh_title: 'Integrations', wh_note: 'Connect the project to your systems: any webhook URL, or a Slack channel.',
+    wh_label: 'Name', wh_type: 'Type', wh_url: 'URL', wh_add: 'Add webhook',
+    wh_empty_t: 'No integrations yet', wh_empty_p: 'Add a webhook URL and every new or updated item is sent to it.',
+    wh_active: 'Active', wh_paused: 'Paused', wh_del: 'Delete', wh_never: 'never sent', wh_last: 'last sent ',
+    f_title: 'Custom fields', f_note: 'Define fields on the project, then fill them in on any item.',
+    f_label: 'Field name', f_type: 'Type', f_opts: 'Options (comma separated)', f_add: 'Add field',
+    f_empty_t: 'No fields yet', f_empty_p: 'Start with something like Version or Platform.', f_del: 'Delete',
+    f_item_title: 'Project fields',
+    wh_fmt_json: 'JSON (systems)', wh_fmt_slack: 'Slack / Mattermost', wh_fmt_text: 'Plain text',
+    wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
+  }
+};
+let LANG = 'ar';
+try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
+function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
+function applyLang() {
+  document.documentElement.lang = LANG === 'ar' ? 'ar' : 'en';
+  document.documentElement.dir = LANG === 'ar' ? 'rtl' : 'ltr';
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = T(el.dataset.i18n); });
+}
+function setLang(l) {
+  LANG = l === 'en' ? 'en' : 'ar';
+  try { localStorage.setItem('kasto.lang', LANG); } catch { }
+  applyLang();
+  if (S.session) render(); else showAuth();
+}
+
 function saveSession(s) { S.session = s; if (s) localStorage.setItem('kasto.s', JSON.stringify(s)); else localStorage.removeItem('kasto.s'); }
 
 async function signIn(email, pass) {
@@ -181,15 +249,15 @@ function render() {
 
 function renderProjectsHome(v) {
   const wrap = el('div', 'pad');
-  wrap.innerHTML = '<div class="spread" style="margin-bottom:16px"><div><h2 style="font-size:20px">مشاريعي</h2><div class="muted">اختار مشروع تدخل على كانفسه.</div></div><button class="btn primary" id="npBtn">+ مشروع جديد</button></div>';
+  wrap.innerHTML = '<div class="spread" style="margin-bottom:16px"><div><h2 style="font-size:20px">' + T('proj_title') + '</h2><div class="muted">' + T('proj_note') + '</div></div><button class="btn primary" id="npBtn">' + T('proj_new') + '</button></div>';
   const g = el('div', 'grid g3');
-  if (!S.projects.length) g.innerHTML = '<div class="empty"><h3>مفيش مشاريع بعد</h3><p>اعمل أول مشروع وابدأ تكلّف شغل.</p></div>';
+  if (!S.projects.length) g.innerHTML = '<div class="empty"><h3>' + T('proj_empty_t') + '</h3><p>' + T('proj_empty_p') + '</p></div>';
   S.projects.forEach(p => {
     const c = S.counts[p.id] || { total: 0, done: 0 };
     const b = el('button', 'proj-card');
     b.innerHTML = '<div class="row" style="gap:11px"><span class="proj-icon" style="width:38px;height:38px;border-radius:11px;font-size:15px">' + esc((p.name || '?')[0]) + '</span>' +
       '<div style="flex:1;min-width:0"><div style="font-weight:600;font-size:15px">' + esc(p.name) + '</div><div class="muted" style="font-size:12.5px">' + esc(p.brief || '—') + '</div></div></div>' +
-      '<div class="row" style="margin-top:12px;gap:8px"><span class="badge info">' + c.total + ' بند</span><span class="badge ok">' + c.done + ' اتحل</span></div>';
+      '<div class="row" style="margin-top:12px;gap:8px"><span class="badge info">' + c.total + ' ' + T('item_word') + '</span><span class="badge ok">' + c.done + ' ' + T('done_word') + '</span></div>';
     b.onclick = () => openProject(p.slug);
     g.append(b);
   });
@@ -210,7 +278,7 @@ function renderProject(v) {
       '<span class="state-pill"><span class="dot"></span>' + (S.tab === 'canvas' ? 'شغال' : 'شغال') + '</span>' +
     '</div>' +
     '<div class="proj-tabs">' +
-      [['canvas', 'الكانفس'], ['tasks', 'المهام'], ['activity', 'النشاط'], ['fields', 'الحقول'], ['integrations', 'التكاملات'], ['members', 'الأعضاء']]
+      [['canvas', T('tab_canvas')], ['tasks', T('tab_tasks')], ['activity', T('tab_activity')], ['fields', T('tab_fields')], ['integrations', T('tab_integrations')], ['members', T('tab_members')]]
         .map(([k, l]) => '<button data-tab="' + k + '" class="' + (S.tab === k ? 'on' : '') + '">' + l + '</button>').join('') +
     '</div>';
   v.append(head);
@@ -495,26 +563,26 @@ function projectFields() { return Array.isArray(S.project && S.project.fields) ?
 
 function renderFieldsTab(v) {
   const wrap = el('div', 'pad');
-  wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">حقول مخصّصة</h2>' +
-    '<div class="muted">عرّف حقول على المشروع، وبعدها املاها في أي بند من تفاصيل البند.</div></div></div>' +
+  wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">' + T('f_title') + '</h2>' +
+    '<div class="muted">' + T('f_note') + '</div></div></div>' +
     '<div id="cfList"></div>' +
     '<form id="cfForm" class="card cf-form">' +
-      '<div class="cf-grid"><label>اسم الحقل<input id="cfLabel" placeholder="مثال: الإصدار" maxlength="40" required></label>' +
-      '<label>النوع<select id="cfType"><option value="text">نص</option><option value="select">اختيار من قائمة</option><option value="number">رقم</option><option value="date">تاريخ</option></select></label></div>' +
-      '<label id="cfOptWrap" hidden>الخيارات (بينهم فاصلة)<input id="cfOpts" placeholder="عالي, متوسط, منخفض"></label>' +
-      '<button class="btn primary" type="submit" style="justify-self:start">ضيف الحقل</button>' +
+      '<div class="cf-grid"><label>' + T('f_label') + '<input id="cfLabel" placeholder="' + T('f_label_ph') + '" maxlength="40" required></label>' +
+      '<label>' + T('f_type') + '<select id="cfType"><option value="text">نص</option><option value="select">اختيار من قائمة</option><option value="number">رقم</option><option value="date">تاريخ</option></select></label></div>' +
+      '<label id="cfOptWrap" hidden>' + T('f_opts') + '<input id="cfOpts" placeholder="' + T('f_opts_ph') + '"></label>' +
+      '<button class="btn primary" type="submit" style="justify-self:start">' + T('f_add') + '</button>' +
     '</form>';
   v.append(wrap);
 
   const paint = () => {
     const defs = projectFields();
     const host = $('#cfList');
-    if (!defs.length) { host.innerHTML = '<div class="empty"><h3>مفيش حقول لسه</h3><p>ابدأ بحقل زي «الإصدار» أو «المنصة».</p></div>'; return; }
+    if (!defs.length) { host.innerHTML = '<div class="empty"><h3>' + T('f_empty_t') + '</h3><p>' + T('f_empty_p') + '</p></div>'; return; }
     host.innerHTML = '<div class="cf-rows">' + defs.map(d =>
       '<div class="cf-row" data-k="' + esc(d.key) + '"><div><b>' + esc(d.label) + '</b>' +
       '<div class="muted" style="font-size:12px">' + esc(CF_TYPES[d.type] || d.type) +
       (d.options && d.options.length ? ' · ' + esc(d.options.join(' · ')) : '') + '</div></div>' +
-      '<button class="btn ghost sm" data-del="' + esc(d.key) + '">امسح</button></div>').join('') + '</div>';
+      '<button class="btn ghost sm" data-del="' + esc(d.key) + '">' + T('f_del') + '</button></div>').join('') + '</div>';
     host.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
       const k = b.dataset.del;
       const next = projectFields().filter(x => x.key !== k);
@@ -549,7 +617,7 @@ function paintCustomFields(i, host) {
   const defs = projectFields();
   if (!defs.length) { host.innerHTML = ''; return; }
   const vals = (i.fields && typeof i.fields === 'object') ? i.fields : {};
-  host.innerHTML = '<h4 style="font-size:13.5px;margin:16px 0 8px">حقول المشروع</h4><div class="cf-item">' +
+  host.innerHTML = '<h4 style="font-size:13.5px;margin:16px 0 8px">' + T('f_item_title') + '</h4><div class="cf-item">' +
     defs.map(d => {
       const val = vals[d.key] == null ? '' : vals[d.key];
       let input;
@@ -578,14 +646,14 @@ const WH_FORMATS = { json: 'JSON (للأنظمة)', slack: 'Slack / Mattermost',
 async function renderIntegrationsTab(v) {
   const p = S.project;
   const wrap = el('div', 'pad');
-  wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">التكاملات</h2>' +
-    '<div class="muted">وصّل المشروع بأنظمتك: أي رابط بيستقبل Webhook، أو قناة Slack.</div></div></div>' +
+  wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">' + T('wh_title') + '</h2>' +
+    '<div class="muted">' + T('wh_note') + '</div></div></div>' +
     '<div id="whList"><div class="muted">بيتحمّل…</div></div>' +
     '<form id="whForm" class="card cf-form" style="max-width:620px">' +
-      '<div class="cf-grid"><label>الاسم<input id="whLabel" placeholder="مثال: قناة الفريق" maxlength="60"></label>' +
-      '<label>النوع<select id="whFormat"><option value="json">JSON (للأنظمة)</option><option value="slack">Slack / Mattermost</option><option value="text">نص عادي</option></select></label></div>' +
-      '<label>الرابط<input id="whUrl" placeholder="https://hooks.slack.com/services/…" required></label>' +
-      '<button class="btn primary" type="submit" style="justify-self:start">ضيف Webhook</button>' +
+      '<div class="cf-grid"><label>' + T('wh_label') + '<input id="whLabel" placeholder="' + T('wh_label_ph') + '" maxlength="60"></label>' +
+      '<label>' + T('wh_type') + '<select id="whFormat"><option value="json">' + T('wh_fmt_json') + '</option><option value="slack">' + T('wh_fmt_slack') + '</option><option value="text">' + T('wh_fmt_text') + '</option></select></label></div>' +
+      '<label>' + T('wh_url') + '<input id="whUrl" placeholder="https://hooks.slack.com/services/…" required></label>' +
+      '<button class="btn primary" type="submit" style="justify-self:start">' + T('wh_add') + '</button>' +
     '</form>';
   v.append(wrap);
 
@@ -593,7 +661,7 @@ async function renderIntegrationsTab(v) {
     const host = $('#whList');
     let rows = [];
     try { rows = await api('/rest/v1/webhooks?select=*&project_id=eq.' + p.id + '&order=created_at.asc') || []; } catch { }
-    if (!rows.length) { host.innerHTML = '<div class="empty"><h3>مفيش تكاملات</h3><p>ضيف رابط Webhook وهيبعتله كل بند جديد أو تغيير حالة.</p></div>'; return; }
+    if (!rows.length) { host.innerHTML = '<div class="empty"><h3>' + T('wh_empty_t') + '</h3><p>' + T('wh_empty_p') + '</p></div>'; return; }
     host.innerHTML = '<div class="cf-rows">' + rows.map(w =>
       '<div class="cf-row"><div style="min-width:0"><b>' + esc(w.label || 'Webhook') + '</b>' +
       '<div class="muted" style="font-size:12px;word-break:break-all">' + esc(w.url) + '</div>' +
@@ -730,19 +798,23 @@ function renderAgents(v) {
 
 function renderSettings(v) {
   const wrap = el('div', 'pad');
-  wrap.innerHTML = '<h2 style="font-size:17px;margin-bottom:14px">الإعدادات</h2>';
+  wrap.innerHTML = '<h2 style="font-size:17px;margin-bottom:14px">' + T('set_title') + '</h2>' +
+    '<div class="card" style="margin-bottom:12px"><div style="font-weight:600;margin-bottom:4px">' + T('lang_title') + '</div>' +
+    '<div class="muted" style="font-size:12.5px;margin-bottom:10px">' + T('lang_note') + '</div>' +
+    '<div class="row" style="gap:8px"><button class="btn sm ' + (LANG === 'ar' ? 'primary' : 'ghost') + '" data-lang="ar">' + T('lang_ar') + '</button>' +
+    '<button class="btn sm ' + (LANG === 'en' ? 'primary' : 'ghost') + '" data-lang="en">' + T('lang_en') + '</button></div></div>';
   const c = el('div', 'card');
   c.innerHTML = '<div class="row"><span class="avatar lg">' + esc(initials(S.me && S.me.display_name)) + '</span>' +
     '<div style="flex:1"><div style="font-weight:600">' + esc(S.me && S.me.display_name) + '</div><div class="muted" style="font-size:12.5px">' + esc(S.me && S.me.email) + '</div></div>' +
-    '<span class="badge info">' + (S.me && S.me.kind === 'agent' ? 'وكيل' : 'بشري') + '</span></div>' +
-    '<div class="actions" style="justify-content:flex-start"><button class="btn" id="logoutBtn">تسجيل خروج</button></div>';
+    '<span class="badge info">' + (S.me && S.me.kind === 'agent' ? T('set_agent') : T('set_human')) + '</span></div>' +
+    '<div class="actions" style="justify-content:flex-start"><button class="btn" id="logoutBtn">' + T('set_logout') + '</button></div>';
   wrap.append(c);
   if (S.project) {
     const sh = el('div', 'card'); sh.style.marginTop = '14px';
     const link = S.project.share_token ? (location.origin + location.pathname + '#/view/' + S.project.share_token) : '';
-    sh.innerHTML = '<div class="spread" style="margin-bottom:8px"><div><b style="font-size:14px">لينك عرض للضيف</b><div class="muted" style="font-size:12.5px">قراءة فقط — بدون تسجيل دخول وبدون أي تعديل.</div></div></div>' +
-      (link ? '<pre>' + esc(link) + '</pre><div class="actions" style="justify-content:flex-start"><button class="btn sm" id="shareCopy">نسخ</button><button class="btn ghost sm" id="shareNew">جدّد اللينك</button><button class="btn ghost sm danger" id="shareOff">وقّفه</button></div>'
-        : '<div class="actions" style="justify-content:flex-start"><button class="btn primary sm" id="shareOn">اعمل لينك</button></div>');
+    sh.innerHTML = '<div class="spread" style="margin-bottom:8px"><div><b style="font-size:14px">' + T('share_title') + '</b><div class="muted" style="font-size:12.5px">' + T('share_note') + '</div></div></div>' +
+      (link ? '<pre>' + esc(link) + '</pre><div class="actions" style="justify-content:flex-start"><button class="btn sm" id="shareCopy">' + T('share_copy') + '</button><button class="btn ghost sm" id="shareNew">' + T('share_new') + '</button><button class="btn ghost sm danger" id="shareOff">' + T('share_off') + '</button></div>'
+        : '<div class="actions" style="justify-content:flex-start"><button class="btn primary sm" id="shareOn">' + T('share_on') + '</button></div>');
     wrap.append(sh);
     const setTok = async (t) => {
       await api('/rest/v1/projects?id=eq.' + S.project.id, { method: 'PATCH', body: JSON.stringify({ share_token: t }) });
@@ -753,6 +825,7 @@ function renderSettings(v) {
     const nw = $('#shareNew'); if (nw) nw.onclick = () => setTok(crypto.randomUUID().replace(/-/g, '').slice(0, 24));
     const off = $('#shareOff'); if (off) off.onclick = () => setTok(null);
   }
+  wrap.querySelectorAll('[data-lang]').forEach(b => b.onclick = () => setLang(b.dataset.lang));
   v.append(wrap);
   $('#logoutBtn').onclick = () => { stopRealtime(); saveSession(null); location.hash = ''; showAuth(); };
 }
@@ -1649,6 +1722,7 @@ async function route() {
   const wantTheme = bootParams.get('theme');
   if (wantRoute) { history.replaceState(null, '', location.pathname + '#' + (wantRoute.startsWith('/') ? wantRoute : '/' + wantRoute)); }
   if (fromHash) saveSession(fromHash);
+  applyLang();
   const saved = localStorage.getItem('kasto.s');
   if (saved) { try { S.session = JSON.parse(saved); } catch { } }
 
