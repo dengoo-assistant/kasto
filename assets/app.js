@@ -401,6 +401,20 @@ function paintShell() {
 }
 
 /* ---------- views ---------- */
+// all six project tabs must be visible on a phone: measure real widths (fonts load late) and
+// drop to short labels only when the full set cannot fit
+function fitProjectTabs() {
+  const tabsEl = document.querySelector('#app .proj-tabs');
+  if (!tabsEl) return;
+  const btns = [...tabsEl.querySelectorAll('button[data-short]')];
+  if (!btns.length) return;
+  btns.forEach(b => { b.textContent = b.dataset.full || b.textContent; });
+  tabsEl.style.overflowX = 'hidden';
+  if (tabsEl.scrollWidth > tabsEl.clientWidth + 2) {
+    btns.forEach(b => { b.textContent = b.dataset.short; });
+    if (tabsEl.scrollWidth > tabsEl.clientWidth + 2) tabsEl.style.overflowX = 'auto';
+  }
+}
 function render() {
   paintShell();
   setTimeout(ensureLiveFab, 0);
@@ -451,18 +465,10 @@ function renderProject(v) {
     '</div>' +
     '<div class="proj-tabs">' +
       [['canvas', T('tab_canvas'), T('tab_canvas')], ['tasks', T('tab_tasks'), T('tab_tasks')], ['activity', T('tab_activity'), T('tab_activity_s')], ['fields', T('tab_fields'), T('tab_fields')], ['integrations', T('tab_integrations'), T('tab_integrations_s')], ['members', T('tab_members'), T('tab_members_s')]]
-        .map(([k, full, short]) => '<button data-tab="' + k + '" data-short="' + short + '" class="' + (S.tab === k ? 'on' : '') + '">' + full + '</button>').join('') +
+        .map(([k, full, short]) => '<button data-tab="' + k + '" data-full="' + full + '" data-short="' + short + '" class="' + (S.tab === k ? 'on' : '') + '">' + full + '</button>').join('') +
     '</div>';
   v.append(head);
-  const tabsEl = head.querySelector('.proj-tabs');
-  // fit all six tabs on narrow phones: measure real overflow, then fall back to short labels
-  if (tabsEl) {
-    tabsEl.style.overflowX = 'hidden';
-    if (tabsEl.scrollWidth > tabsEl.clientWidth + 2) {
-      tabsEl.querySelectorAll('button[data-short]').forEach(b => { b.textContent = b.dataset.short; });
-    }
-    if (tabsEl.scrollWidth > tabsEl.clientWidth + 2) tabsEl.style.overflowX = 'auto';
-  }
+  fitProjectTabs();
   const onTab = head.querySelector('.proj-tabs button.on');
   if (tabsEl && onTab && tabsEl.scrollWidth > tabsEl.clientWidth + 4) {
     tabsEl.scrollLeft = Math.max(0, onTab.offsetLeft - 12);
@@ -2002,7 +2008,9 @@ async function route() {
   // safety net only: the socket delivers instantly, this covers a slept tab or a dropped connection
   setInterval(() => { if (document.visibilityState === 'visible' && S.me) { if (RT.state !== 'SUBSCRIBED') startRealtime(); loadNotifs(); } }, 120000);
   let rtResize = 0;
-  window.addEventListener('resize', () => { clearTimeout(rtResize); rtResize = setTimeout(ensureLiveFab, 150); });
+  window.addEventListener('resize', () => { clearTimeout(rtResize); rtResize = setTimeout(() => { ensureLiveFab(); fitProjectTabs(); }, 150); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitProjectTabs()).catch(() => { });
+  setTimeout(fitProjectTabs, 400);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !S.me) return;
     if (RT.state !== 'SUBSCRIBED') startRealtime();
