@@ -921,7 +921,7 @@ input[type="url"]::placeholder,input[type="email"]::placeholder{direction:ltr;te
 .shell{background:var(--panel);padding:10px;gap:10px}
 .side{background:#171A21;border-radius:22px}
 .main{background:var(--panel);border-radius:22px}
-#view{background:#fff;border-radius:26px;overflow:hidden}
+#view{background:#fff;border-radius:26px}
 @media(min-width:1081px){
   .proj-body .live{margin:12px;border-inline-start:0;border-radius:20px;box-shadow:0 16px 40px rgba(0,0,0,.22)}
 }
@@ -944,3 +944,6 @@ input[type="url"]::placeholder,input[type="email"]::placeholder{direction:ltr;te
 #view::-webkit-scrollbar-track,.view::-webkit-scrollbar-track,.live-list::-webkit-scrollbar-track,.slide-b::-webkit-scrollbar-track{background:transparent}
 #view::-webkit-scrollbar-thumb,.view::-webkit-scrollbar-thumb,.slide-b::-webkit-scrollbar-thumb{background:rgba(11,13,16,.18);border-radius:99px;border:3px solid transparent;background-clip:content-box}
 .live-list::-webkit-scrollbar-thumb{background:rgba(255,255,255,.20);border-radius:99px;border:3px solid transparent;background-clip:content-box}
+
+/* room under the last row inside the scrolling white card (the document itself never scrolls) */
+@media(min-width:1081px){#view{padding-bottom:26px}}
