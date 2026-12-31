@@ -102,7 +102,7 @@ function modalMagic() {
 
 /* ---------- data ---------- */
 async function loadProjects() {
-  S.projects = await api('/rest/v1/projects?select=id,slug,name,brief,color&order=created_at.asc');
+  S.projects = await api('/rest/v1/projects?select=id,slug,name,brief,color,fields&order=created_at.asc');
   const ids = S.projects.map(p => p.id);
   S.counts = {};
   if (ids.length) {
@@ -210,7 +210,7 @@ function renderProject(v) {
       '<span class="state-pill"><span class="dot"></span>' + (S.tab === 'canvas' ? 'شغال' : 'شغال') + '</span>' +
     '</div>' +
     '<div class="proj-tabs">' +
-      [['canvas', 'الكانفس'], ['tasks', 'المهام'], ['activity', 'النشاط'], ['members', 'الأعضاء']]
+      [['canvas', 'الكانفس'], ['tasks', 'المهام'], ['activity', 'النشاط'], ['fields', 'الحقول'], ['members', 'الأعضاء']]
         .map(([k, l]) => '<button data-tab="' + k + '" class="' + (S.tab === k ? 'on' : '') + '">' + l + '</button>').join('') +
     '</div>';
   v.append(head);
@@ -229,6 +229,7 @@ function renderProject(v) {
   mountLive(body.querySelector('.live'));
   if (S.tab === 'tasks') return renderTasksTab(pane);
   if (S.tab === 'activity') return renderActivityTab(pane);
+  if (S.tab === 'fields') return renderFieldsTab(pane);
   if (S.tab === 'members') return renderMembersTab(pane);
 }
 
@@ -487,6 +488,88 @@ function renderActivityTab(v) {
     list.append(row);
   });
   wrap.append(list); v.append(wrap);
+}
+
+function projectFields() { return Array.isArray(S.project && S.project.fields) ? S.project.fields : []; }
+
+function renderFieldsTab(v) {
+  const wrap = el('div', 'pad');
+  wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">حقول مخصّصة</h2>' +
+    '<div class="muted">عرّف حقول على المشروع، وبعدها املاها في أي بند من تفاصيل البند.</div></div></div>' +
+    '<div id="cfList"></div>' +
+    '<form id="cfForm" class="card cf-form">' +
+      '<div class="cf-grid"><label>اسم الحقل<input id="cfLabel" placeholder="مثال: الإصدار" maxlength="40" required></label>' +
+      '<label>النوع<select id="cfType"><option value="text">نص</option><option value="select">اختيار من قائمة</option><option value="number">رقم</option><option value="date">تاريخ</option></select></label></div>' +
+      '<label id="cfOptWrap" hidden>الخيارات (بينهم فاصلة)<input id="cfOpts" placeholder="عالي, متوسط, منخفض"></label>' +
+      '<button class="btn primary" type="submit" style="justify-self:start">ضيف الحقل</button>' +
+    '</form>';
+  v.append(wrap);
+
+  const paint = () => {
+    const defs = projectFields();
+    const host = $('#cfList');
+    if (!defs.length) { host.innerHTML = '<div class="empty"><h3>مفيش حقول لسه</h3><p>ابدأ بحقل زي «الإصدار» أو «المنصة».</p></div>'; return; }
+    host.innerHTML = '<div class="cf-rows">' + defs.map(d =>
+      '<div class="cf-row" data-k="' + esc(d.key) + '"><div><b>' + esc(d.label) + '</b>' +
+      '<div class="muted" style="font-size:12px">' + esc(CF_TYPES[d.type] || d.type) +
+      (d.options && d.options.length ? ' · ' + esc(d.options.join(' · ')) : '') + '</div></div>' +
+      '<button class="btn ghost sm" data-del="' + esc(d.key) + '">امسح</button></div>').join('') + '</div>';
+    host.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      const k = b.dataset.del;
+      const next = projectFields().filter(x => x.key !== k);
+      try {
+        await api('/rest/v1/projects?id=eq.' + S.project.id, { method: 'PATCH', body: JSON.stringify({ fields: next }) });
+        S.project.fields = next; toast('اتمسح الحقل'); paint();
+      } catch (e) { toast('مش اتمسح: ' + e.message); }
+    });
+  };
+  paint();
+
+  const typeSel = $('#cfType');
+  typeSel.onchange = () => { $('#cfOptWrap').hidden = typeSel.value !== 'select'; };
+  $('#cfForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const label = $('#cfLabel').value.trim(); if (!label) return;
+    const type = typeSel.value;
+    const options = type === 'select' ? $('#cfOpts').value.split(',').map(x => x.trim()).filter(Boolean) : [];
+    const defs = projectFields().slice();
+    defs.push({ key: 'f' + Date.now().toString(36), label, type, options });
+    try {
+      await api('/rest/v1/projects?id=eq.' + S.project.id, { method: 'PATCH', body: JSON.stringify({ fields: defs }) });
+      S.project.fields = defs; $('#cfLabel').value = ''; $('#cfOpts').value = ''; toast('اتضاف الحقل'); paint();
+    } catch (err) { toast('مش اتحفظ: ' + err.message); }
+  };
+}
+
+const CF_TYPES = { text: 'نص', select: 'اختيار من قائمة', number: 'رقم', date: 'تاريخ' };
+
+function paintCustomFields(i, host) {
+  if (!host) return;
+  const defs = projectFields();
+  if (!defs.length) { host.innerHTML = ''; return; }
+  const vals = (i.fields && typeof i.fields === 'object') ? i.fields : {};
+  host.innerHTML = '<h4 style="font-size:13.5px;margin:16px 0 8px">حقول المشروع</h4><div class="cf-item">' +
+    defs.map(d => {
+      const val = vals[d.key] == null ? '' : vals[d.key];
+      let input;
+      if (d.type === 'select') {
+        input = '<select data-cf="' + esc(d.key) + '" style="width:100%;max-width:100%;min-width:0;box-sizing:border-box"><option value="">—</option>' +
+          (d.options || []).map(o => '<option value="' + esc(o) + '"' + (String(val) === o ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select>';
+      } else {
+        input = '<input data-cf="' + esc(d.key) + '" style="width:100%;max-width:100%;box-sizing:border-box" type="' + (d.type === 'number' ? 'number' : d.type === 'date' ? 'date' : 'text') + '" value="' + esc(val) + '">';
+      }
+      return '<label class="cf-lab"><span>' + esc(d.label) + '</span>' + input + '</label>';
+    }).join('') + '</div>';
+  host.querySelectorAll('[data-cf]').forEach(inp => inp.onchange = async () => {
+    const k = inp.dataset.cf, def = defs.find(x => x.key === k) || {};
+    const v = inp.value.trim();
+    const next = Object.assign({}, (i.fields && typeof i.fields === 'object') ? i.fields : {});
+    if (v) next[k] = v; else delete next[k];
+    try {
+      await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ fields: next }) });
+      i.fields = next; logItem(i.id, 'field', { key: k, label: def.label || k, value: v || '—' }); toast('اتحفظ');
+    } catch (e) { toast('مش اتحفظ: ' + e.message); }
+  });
 }
 
 function renderMembersTab(v) {
@@ -807,7 +890,8 @@ const EV_LABEL = {
   attach_del: (p) => 'شال مرفق: ' + (p.name || ''),
   resolve: () => 'علّم تعليق كمحلول',
   unresolve: () => 'رجّع تعليق مفتوح',
-  created: () => 'أنشأ البند'
+  created: () => 'أنشأ البند',
+  field: (p) => 'حدّث «' + (p.label || p.key || '') + '»: ' + (p.value || '—')
 };
 function logItem(itemId, type, payload) {
   if (!itemId || !S.me) return Promise.resolve();
@@ -837,6 +921,7 @@ function paintItem(id) {
   const ev = Array.isArray(i.ev) ? i.ev : [];
   b.innerHTML = '<div class="spread"><div><div class="muted" style="font-size:12px">بند ' + esc(i.num || '') + ' · ' + esc(i.key) + '</div><h3 style="font-size:16px;margin-top:2px">' + esc(i.title) + '</h3></div><button class="btn ghost sm" id="backList">→ القايمة</button></div>' +
     '<div class="row" style="gap:6px;flex-wrap:wrap;margin:10px 0 14px"><span class="badge ' + sevClass(i.sev) + '">' + esc(i.sev || '—') + '</span><span class="badge">' + esc(i.kind) + '</span><span class="badge">' + esc(i.area === 'site' ? 'الموقع' : 'الداشبورد') + '</span><span class="badge info">' + esc(i.status) + '</span></div>' +
+    '<div id="cfHost"></div>' +
     '<div class="due-row"><span class="due-lab">موعد التسليم</span><input type="date" id="dueInput" value="' + esc(i.due_at || '') + '">' + dueChip(i) + (i.due_at ? '<button class="btn ghost sm" id="dueClear">امسح</button>' : '') + '</div>' +
     '<div class="retest-row"><button class="btn sm ok" data-set="اتحلت">اتحلت</button><button class="btn sm bad" data-set="لسه فيها مشكلة">لسه فيها مشكلة</button><button class="btn sm ghost" data-set="إعادة اختبار">إعادة اختبار</button></div>' +
     '<dl class="facts">' +
@@ -855,6 +940,7 @@ function paintItem(id) {
     (notes.length ? notes.map(noteCard).join('') : '<div class="muted" style="font-size:13px">مفيش نوت على البند ده.</div>') +
     '<form class="note-form" id="noteForm"><textarea id="noteText" rows="2" placeholder="اكتب نوت… (Ctrl+Enter يحفظ)"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">حفظ</button></form>';
   $('#backList').onclick = () => paintItemsList();
+  paintCustomFields(i, $('#cfHost'));
   paintFiles(i.id, $('#filesHost'));
   paintEvents(i.id, $('#auditHost'));
   const dueIn = $('#dueInput');
@@ -1487,7 +1573,7 @@ async function route() {
   const parts = head;
   if (parts[0] === 'p' && parts[1]) {
     const slug = parts[1];
-    const tab = ['canvas', 'tasks', 'activity', 'members'].includes(parts[2]) ? parts[2] : 'canvas';
+    const tab = ['canvas', 'tasks', 'activity', 'fields', 'members'].includes(parts[2]) ? parts[2] : 'canvas';
     await loadProjects();
     const p = S.projects.find(x => x.slug === slug);
     if (!p) { S.view = 'projects'; showApp(); render(); return; }
