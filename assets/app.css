@@ -877,6 +877,13 @@ html[data-theme="dark"] .prio.p2{background:#403214;color:#F3C775}
 .ritem.dragover{outline:2px dashed var(--brand);outline-offset:-2px}
 .item-card.dragover{outline:2px dashed var(--brand);outline-offset:-2px}
 
+/* eight canvas tools have to fit one pill on a 390 phone */
+@media(max-width:430px){
+  .toolbar button{width:40px;height:40px}
+  .toolbar{gap:1px;padding:6px}
+  .toolbar .sep{margin:auto 2px}
+}
+
 /* 7 tabs on small phones: two clean rows instead of a scrolled strip */
 @media(max-width:430px){
   .proj-tabs{flex-wrap:wrap;overflow:visible;gap:6px;padding-bottom:8px}

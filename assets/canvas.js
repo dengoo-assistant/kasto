@@ -494,8 +494,9 @@ const CANVAS = {
   /* ---------- toolbar ---------- */
   toolbar() {
     const t = el('div', 'toolbar');
-    const flow = this.isFlow();
-    const tools = flow ? [] : [
+    // the same tools on every width: the phone board used to lose the whole set (and fit) to a
+    // layout race, which is what made the canvas look like it had no tools at 390
+    const tools = [
       ['cursor', CT('Select', 'المؤشر'), '<path d="M5 3l14 10-6 1.5L10.5 21 5 3z"/>'],
       ['text', CT('Text', 'نص'), '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h6M8 16h4"/>'],
       ['square', CT('Rectangle', 'مربع'), '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/>'],
@@ -512,15 +513,15 @@ const CANVAS = {
       t.append(b);
       if (i === 0) t.append(el('div', 'sep'));
     });
-    if (!flow) {
-      const fitBtn = el('button');
-      fitBtn.title = CT('Fit to screen (F)', 'ملاءمة الشاشة (F)');
-      fitBtn.setAttribute('aria-label', CT('Fit to screen', 'ملاءمة الشاشة'));
-      fitBtn.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5.5A1.5 1.5 0 015.5 4H9M15 4h3.5A1.5 1.5 0 0120 5.5V9M20 15v3.5a1.5 1.5 0 01-1.5 1.5H15M9 20H5.5A1.5 1.5 0 014 18.5V15"/></svg>';
-      fitBtn.onclick = () => this.fit();
-      t.append(fitBtn);
-    }
+    const fitBtn = el('button');
+    fitBtn.dataset.tool = 'fit';
+    fitBtn.title = CT('Fit to screen (F)', 'ملاءمة الشاشة (F)');
+    fitBtn.setAttribute('aria-label', CT('Fit to screen', 'ملاءمة الشاشة'));
+    fitBtn.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5.5A1.5 1.5 0 015.5 4H9M15 4h3.5A1.5 1.5 0 0120 5.5V9M20 15v3.5a1.5 1.5 0 01-1.5 1.5H15M9 20H5.5A1.5 1.5 0 014 18.5V15"/></svg>';
+    fitBtn.onclick = () => this.fit();
+    t.append(el('div', 'sep'), fitBtn);
     const add = el('button');
+    add.dataset.tool = 'add';
     add.title = CT('New note', 'نوت جديد');
     add.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
     add.onclick = () => { if (this.isFlow()) this.composer(null, null); else this.setTool('text'); };
@@ -530,7 +531,7 @@ const CANVAS = {
 
   setTool(k) {
     this.tool = k;
-    $$('.toolbar button').forEach(b => b.classList.toggle('on', b.dataset.tool === k));
+    $$('.toolbar button').forEach(b => b.classList.toggle('on', !!b.dataset.tool && b.dataset.tool === k && k !== 'fit' && k !== 'add'));
     if (k === 'link') {
       const url = location.origin + location.pathname + location.hash;
       navigator.clipboard.writeText(url).then(() => toast('اتنسخ لينك المشروع')).catch(() => toast(url));
@@ -545,6 +546,7 @@ const CANVAS = {
     this.wrap.addEventListener('click', (e) => {
       if (this.tool !== 'text' && this.tool !== 'comment') return;
       if (e.target.closest('.card-abs') || e.target.closest('.toolbar')) return;
+      if (this.isFlow()) { this.composer(null, null); return; }
       const r = this.wrap.getBoundingClientRect();
       const x = (e.clientX - r.left - this.pan.x) / (this.zoom || 1), y = (e.clientY - r.top - this.pan.y) / (this.zoom || 1);
       this.composer(x, y);
