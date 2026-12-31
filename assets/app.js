@@ -1749,7 +1749,9 @@ function keysCard() {
   c.innerHTML = '<div style="font-weight:600;margin-bottom:4px">المفاتيح</div>' +
     '<div class="muted" style="font-size:12.5px;margin-bottom:12px">المفاتيح دي بتتخزن في المتصفح ده بس — مش في الكود المنشور، عشان أي حد يفتح الموقع مايشوفهاش.</div>' +
     row('مفتاح الموديل (OpenRouter)', 'model', 'بيرد على المنشن في المهام. من غير مفتاح مفيش رد.', 'sk-or-v1-…') +
-    row('مفتاح الإرسال (EmailJS)', 'send', 'بيبعت إيميل المنشن. من غير مفتاح الرسالة بتتحفظ في صندوق الصادر.', 'public key');
+    row('مفتاح الإرسال (EmailJS · Public Key)', 'send', 'بيبعت إيميل المنشن. من غير مفتاح الرسالة بتتحفظ في صندوق الصادر.', 'public key');
+  c.innerHTML += row('EmailJS · Service ID', 'service', 'اسم الخدمة اللي بتبعت منها (Gmail أو SMTP).', 'service_…') +
+    row('EmailJS · Template ID', 'template', 'القالب اللي فيه from_name و project و task و comment و action_url.', 'template_…');
   c.querySelectorAll('[data-keysave]').forEach(b => b.onclick = () => {
     const key = b.dataset.keysave;
     const inp = c.querySelector('[data-key="' + key + '"]');
@@ -1769,7 +1771,7 @@ function outboxCard() {
     (rows.length ? '<div class="ob-list">' + rows.slice(0, 12).map(r =>
       '<details class="ob-row"><summary><span class="ob-to">' + esc(r.name || r.to || '؟') + '</span>' +
       '<span class="ob-sub">' + esc(r.subject || '') + '</span>' +
-      '<span class="ob-at">' + relAgo(r.at) + '</span></summary>' +
+      '<span class="ob-at">' + (r.sent ? 'اتبعت · ' : '') + relAgo(r.at) + '</span></summary>' +
       '<div class="ob-body"><div class="muted" style="font-size:11.5px;margin-bottom:6px;direction:ltr">to: ' + esc(r.to || '—') + '</div>' +
       '<div class="ob-prev">' + mentionEmailHtml(r) + '</div></div></details>'
     ).join('') + '</div>' : '<div class="empty"><p>لسه مفيش إيميلات. اعمل منشن لحد في مهمة.</p></div>');
@@ -3264,6 +3266,31 @@ const OUTBOX = {
   clear() { try { localStorage.removeItem(this.K); } catch { } },
 };
 
+/* the sender. EmailJS sends straight from the browser, so no server is involved; with no keys
+   configured the message still exists in the outbox, which is what makes the feature inspectable. */
+const SEND = {
+  endpoint: 'https://api.emailjs.com/api/v1.0/email/send',
+  ready() { const k = KEYS.get(); return !!(k.send && k.service && k.template); },
+  async email(m) {
+    const k = KEYS.get();
+    if (!this.ready()) return false;
+    const r = await fetch(this.endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        service_id: k.service, template_id: k.template, user_id: k.send,
+        template_params: { to_email: m.to, from_name: m.from, project: m.project, task: m.task, comment: m.comment, action_url: m.url },
+      }),
+    });
+    return r.ok;
+  },
+};
+
+function markOutboxSent(id) {
+  const rows = OUTBOX.all().map(r => r.id === id ? { ...r, sent: true } : r);
+  try { localStorage.setItem(OUTBOX.K, JSON.stringify(rows)); } catch { }
+}
+
 function mentionEmailHtml(m) {
   return '<div dir="rtl" style="font-family:system-ui,Segoe UI,Tahoma,sans-serif;background:#f6f4fb;padding:24px">' +
     '<div style="max-width:520px;margin:0 auto;background:#fff;border-radius:16px;padding:22px 24px">' +
@@ -3280,7 +3307,11 @@ function queueMentionEmail(task, fromName, comment, targets) {
   const url = location.origin + location.pathname + '#/p/' + ((S.project && S.project.slug) || '') + '/tasks';
   targets.forEach(t => {
     if (!t || (S.me && t.id === S.me.id)) return;
-    OUTBOX.add({ to: t.email || '', name: t.name || t.display_name || '', project, from: fromName, task: task.title, comment, url, subject: fromName + ' منشنك في «' + task.title + '»' });
+    const msg = { to: t.email || '', name: t.name || t.display_name || '', project, from: fromName, task: task.title, comment, url, subject: fromName + ' منشنك في «' + task.title + '»' };
+    const row = OUTBOX.add(msg)[0];
+    if (msg.to && SEND.ready()) {
+      SEND.email(msg).then(ok => { if (ok) markOutboxSent(row.id); }).catch(() => { });
+    }
   });
 }
 
