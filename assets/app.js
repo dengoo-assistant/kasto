@@ -256,7 +256,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '118';
+const APP_V = '121';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -524,7 +524,7 @@ function ensureLiveFab() {
   const old = document.querySelector('.sheet-fab');
   if (!panel) { if (old) old.remove(); return; }
   if (old) return;
-  const fab = el('button', 'sheet-fab', '<span class="fab-dot"></span>النشاط المباشر');
+  const fab = el('button', 'sheet-fab', '<span class="fab-dot"></span><span class="fab-lbl">النشاط المباشر</span>');
   fab.setAttribute('aria-label', 'النشاط المباشر');
   fab.onclick = () => {
     const open = panel.classList.toggle('open');
@@ -1368,25 +1368,42 @@ const EV_LABEL = {
   resolve: () => 'علّم تعليق كمحلول',
   unresolve: () => 'رجّع تعليق مفتوح',
   created: () => 'أنشأ البند',
-  field: (p) => 'حدّث «' + (p.label || p.key || '') + '»: ' + (p.value || '—')
+  field: (p) => 'حدّث «' + (p.label || p.key || '') + '»: ' + (p.value || '—'),
+  title: (p) => 'غيّر العنوان إلى «' + (p.to || '') + '»',
+  sev: (p) => 'غيّر الخطورة إلى «' + (p.to || '') + '»',
+  tag: (p) => 'حدّث التاجات',
+  check: (p) => 'حدّث الشيك ليست'
 };
 function logItem(itemId, type, payload) {
   if (!itemId || !S.me) return Promise.resolve();
+  EV_CACHE.delete(itemId);
   return api('/rest/v1/item_events', { method: 'POST', body: JSON.stringify([{ item_id: itemId, actor_id: S.me.id, type, payload: payload || {} }]) })
     .then(() => { const h = $('#auditHost'); if (h && ITEMS.sel === itemId) paintEvents(itemId, h); })
     .catch(() => { });
 }
-async function paintEvents(itemId, host) {
-  if (!host) return;
-  let rows = [];
-  try { rows = await api('/rest/v1/item_events?select=*,actor:actor_id(display_name,kind)&item_id=eq.' + itemId + '&order=created_at.desc&limit=25') || []; } catch { }
-  if (!host.isConnected) return;
-  if (!rows.length) { host.innerHTML = '<div class="muted" style="font-size:13px">مفيش حركة على البند لسه.</div>'; return; }
-  host.innerHTML = '<ol class="audit">' + rows.map(e => {
+const EV_CACHE = new Map();
+function eventsHTML(rows) {
+  if (!rows.length) return '<div class="muted" style="font-size:13px">مفيش حركة على البند لسه.</div>';
+  return '<ol class="audit">' + rows.map(e => {
     const a = e.actor || {}, label = (EV_LABEL[e.type] || (() => e.type))(e.payload || {});
     return '<li><span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' +
       '<span class="aud-tx"><b>' + esc(a.display_name || 'النظام') + '</b> ' + esc(label) + '<i>' + when(e.created_at) + '</i></span></li>';
   }).join('') + '</ol>';
+}
+
+async function paintEvents(itemId, host) {
+  if (!host) return;
+  const cached = EV_CACHE.get(itemId);
+  if (cached) { host.innerHTML = eventsHTML(cached); }
+  else { host.innerHTML = '<div class="sk-row" style="width:70%"></div><div class="sk-row" style="width:50%"></div>'; }
+  let rows = null;
+  try {
+    rows = await api('/rest/v1/item_events?select=id,type,payload,created_at,actor:actor_id(display_name,kind)&item_id=eq.' + itemId + '&order=created_at.desc&limit=25') || [];
+  } catch { }
+  if (!host.isConnected) return;
+  if (!rows) { if (!cached) host.innerHTML = '<div class="muted" style="font-size:13px">مش عارف أحمّل السجل دلوقتي.</div>'; return; }
+  EV_CACHE.set(itemId, rows);
+  if (!cached || JSON.stringify(rows) !== JSON.stringify(cached)) host.innerHTML = eventsHTML(rows);
 }
 
 function paintTags(i) {
@@ -1721,7 +1738,7 @@ async function loadInvites(host) {
   host.innerHTML = rows.map(iv => {
     const st = inviteState(iv);
     const who = iv.email || iv.label || 'دعوة بدون اسم';
-    return '<div class="inv-row"><span class="inv-who"><b>' + esc(who) + '</b><i>' + esc(roleLabel(iv.role)) + ' · ' + when(iv.created_at) + '</i></span>' +
+    return '<div class="inv-row"><span class="inv-who"><b title="' + esc(who) + '">' + esc(who) + '</b><i>' + esc(roleLabel(iv.role)) + ' · ' + when(iv.created_at) + '</i></span>' +
       '<span class="inv-st ' + st.k + '">' + st.t + '</span>' +
       '<span class="inv-act">' +
         (st.k === 'live' ? '<button class="btn ghost sm" data-resend="' + iv.id + '">إعادة إرسال</button><button class="btn ghost sm danger" data-cancel="' + iv.id + '">إلغاء</button>' : '') +
