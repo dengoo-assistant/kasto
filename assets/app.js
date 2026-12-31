@@ -663,6 +663,43 @@ function modalProject() {
 }
 
 
+
+/* ---------- note thread ---------- */
+function openNoteThread(noteId) {
+  const n = (S.notes || []).find(x => x.id === noteId);
+  if (!n) { toast('النوت مش موجود'); return; }
+  const old = document.querySelector('.thread-sheet'); if (old) old.remove();
+  const a = n.author || {};
+  const replies = n.replies || [];
+  const sh = el('div', 'thread-sheet');
+  sh.innerHTML = '<div class="ts-head"><span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' +
+      '<div style="flex:1;min-width:0"><b>' + esc(a.display_name || '؟') + '</b><span class="ts-time">' + when(n.created_at) + '</span></div>' +
+      '<button class="btn ghost sm" data-x>اقفل</button></div>' +
+    '<div class="ts-note">' + rich(n.body) + '</div>' +
+    '<div class="ts-sep">الردود (' + replies.length + ')</div>' +
+    '<div class="ts-replies">' + (replies.length ? replies.map(r => {
+      const ra = r.author || {};
+      return '<div class="ts-reply"><span class="avatar sm ' + (ra.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(ra.display_name)) + '</span>' +
+        '<div><b>' + esc(ra.display_name || '؟') + '</b> <span class="muted">' + when(r.created_at) + '</span><div>' + rich(r.body) + '</div></div></div>';
+    }).join('') : '<div class="muted" style="font-size:13px">مفيش ردود لسه — ابدأ إنت.</div>') + '</div>' +
+    '<form class="ts-form"><input id="tsInput" placeholder="اكتب رد…"><button class="btn primary sm" type="submit">رد</button></form>';
+  document.body.append(sh);
+  const close = () => sh.remove();
+  sh.querySelector('[data-x]').onclick = close;
+  sh.addEventListener('click', (e) => { if (e.target === sh) close(); });
+  const inp = sh.querySelector('#tsInput');
+  attachMentions(inp);
+  sh.querySelector('form').onsubmit = async (e) => {
+    e.preventDefault();
+    const body = inp.value.trim(); if (!body) return;
+    inp.value = '';
+    await addReply(n.id, body);
+    await saveMentions(inp, { kind: 'reply', id: n.id, href: '#/p/' + (S.project ? S.project.slug : '') + '/canvas?n=' + n.id });
+    openNoteThread(n.id);
+  };
+  setTimeout(() => inp.focus(), 120);
+}
+
 /* ---------- mentions ---------- */
 function mentionPeople(includeSelf) {
   const map = new Map();

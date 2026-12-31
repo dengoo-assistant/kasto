@@ -88,7 +88,13 @@ const CANVAS = {
       card.innerHTML = '<div class="cn-head"><span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' + esc(a.display_name || '؟') + '</div>' +
         '<div class="cn-body">' + rich(n.body) + '</div>' +
         '<div class="cn-foot">' + (n.item_id ? '<span class="badge">على بند</span>' : '') + '<span>' + when(n.created_at) + '</span>' + ((n.replies || []).length ? '<span class="cn-react">💬 ' + n.replies.length + '</span>' : '') + '</div>';
-      card.onclick = (e) => { if (!this.moved) { if (n.item_id) openItems(n.item_id); else toast(n.body.slice(0, 120)); } };
+      card.onclick = (e) => {
+        if (this.moved) return;
+        if ((n.replies || []).length) return openNoteThread(n.id);
+        if (n.item_id) openItems(n.item_id); else openNoteThread(n.id);
+      };
+      const chip = card.querySelector('.cn-react');
+      if (chip) chip.onclick = (e) => { e.stopPropagation(); openNoteThread(n.id); };
       out.push(card);
     });
 
