@@ -789,7 +789,7 @@ function taskListRow(t) {
   const late = t.due_at && t.status !== 'done' && new Date(t.due_at) < new Date();
   const due = typeof dueLabel === 'function' ? dueLabel(t.due_at, t.status)
     : (t.due_at ? new Date(t.due_at).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-EG') : '—');
-  r.innerHTML = '<span class="lv-t">' + esc(t.title) + (typeof subChip === 'function' ? subChip(t.id) : '') + '</span>' +
+  r.innerHTML = '<span class="lv-t">' + esc(t.title) + (typeof subChip === 'function' ? subChip(t.id) : '') + (typeof depChip === 'function' ? depChip(t.id) : '') + '</span>' +
     '<span class="lv-a">' + (a ? '<span class="avatar xs ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' + esc(a.display_name) : '<span class="muted">مش متكلّف</span>') + '</span>' +
     '<span class="lv-s"><span class="st st-' + esc(t.status) + '">' + statusLabel(t.status) + '</span></span>' +
     '<span class="lv-d' + (late ? ' late' : '') + '">' + esc(due) + '</span>';
@@ -1154,6 +1154,91 @@ async function agentReply(taskId, agent, body) {
   if (h2) { h2.append(row); try { row.scrollIntoView({ block: 'nearest' }); } catch { } }
 }
 
+/* ---------- dependencies: a task that waits on another ----------
+   Same shape as the checklist: one adapter so the day a `task_deps` table exists only these two
+   functions change. Stored per project, blocker lists keyed by the blocked task. */
+const DEPS = {
+  K: 'kasto-deps',
+  all() { try { return JSON.parse(localStorage.getItem(this.K) || '{}') || {}; } catch { return {}; } },
+  proj() { return ((S.project && S.project.id) || 'none'); },
+  of(taskId) { return ((this.all()[this.proj()] || {})[taskId] || []).slice(); },
+  set(taskId, ids) {
+    const a = this.all();
+    const pr = a[this.proj()] || {};
+    if (ids && ids.length) pr[taskId] = [...new Set(ids)]; else delete pr[taskId];
+    a[this.proj()] = pr;
+    try { localStorage.setItem(this.K, JSON.stringify(a)); } catch { }
+    return ids || [];
+  },
+  add(taskId, blockerId) { if (taskId === blockerId) return this.of(taskId); return this.set(taskId, this.of(taskId).concat([blockerId])); },
+  remove(taskId, blockerId) { return this.set(taskId, this.of(taskId).filter(x => x !== blockerId)); },
+  blocked(taskId) {
+    const ids = this.of(taskId);
+    if (!ids.length) return [];
+    return ids.map(id => (S.tasks || []).find(t => t.id === id)).filter(t => t && t.status !== 'done');
+  },
+};
+window.DEPS = DEPS;
+
+/* the blocker's name, for the sentence that stops a task from closing */
+function depNames(ids) {
+  return ids.map(id => { const t = (S.tasks || []).find(x => x.id === id); return t ? '«' + t.title + '»' : ''; }).filter(Boolean).join(' و ');
+}
+
+/* what this task is waiting on, and what is waiting on it */
+function paintDeps(taskId) {
+  const host = document.getElementById('tdDeps'); if (!host) return;
+  const mine = DEPS.of(taskId);
+  const blocking = DEPS.blocked(taskId);
+  const others = (S.tasks || []).filter(t => t.id !== taskId);
+  const waitingOnMe = (S.tasks || []).filter(t => DEPS.of(t.id).includes(taskId) && t.status !== 'done');
+  host.innerHTML = '<div class="td-deps-h"><span>مستنية على</span>' +
+    (mine.length ? '<span class="td-deps-n">' + mine.length + '</span>' : '') + '</div>' +
+    (blocking.length ? '<div class="td-deps-warn">مش هتقدر تقفلها قبل: ' + esc(depNames(blocking.map(t => t.id))) + '</div>' : '') +
+    '<div class="td-deps-list">' + (mine.length ? mine.map(id => {
+      const t = (S.tasks || []).find(x => x.id === id);
+      if (!t) return '';
+      const done = t.status === 'done';
+      return '<div class="td-dep' + (done ? ' done' : '') + '"><span class="td-dep-dot"></span>' +
+        '<span class="td-dep-t">' + esc(t.title) + '</span>' +
+        '<span class="td-dep-st">' + esc(statusLabel(t.status)) + '</span>' +
+        '<button class="td-dep-x" type="button" data-dep-del="' + esc(id) + '">×</button></div>';
+    }).join('') : '<div class="muted" style="font-size:12.5px">مفيش. المهمة دي ماشية لوحدها.</div>') + '</div>' +
+    (waitingOnMe.length ? '<div class="td-deps-back">' + waitingOnMe.length + ' مهمة مستنية عليها: ' + esc(waitingOnMe.map(t => '«' + t.title + '»').join(' ')) + '</div>' : '') +
+    '<div class="td-dep-add"><select id="tdDepSel"><option value="">اختار مهمة تستنى عليها…</option>' +
+      others.map(t => '<option value="' + esc(t.id) + '">' + esc(t.title) + '</option>').join('') + '</select>' +
+      '<button class="btn ghost sm" type="button" id="tdDepBtn">ضيف</button></div>';
+  const btn = host.querySelector('#tdDepBtn');
+  if (btn) btn.onclick = () => {
+    const sel = host.querySelector('#tdDepSel');
+    const v = sel && sel.value;
+    if (!v) return;
+    DEPS.add(taskId, v);
+    paintDeps(taskId); repaintDepChips();
+  };
+  host.querySelectorAll('[data-dep-del]').forEach(b => b.onclick = () => { DEPS.remove(taskId, b.dataset.depDel); paintDeps(taskId); repaintDepChips(); });
+}
+
+/* the card and the row carry a "waiting" chip so a blocked task is visible without opening it */
+function depChip(taskId) {
+  const b = DEPS.blocked(taskId);
+  if (!b.length) return '';
+  return '<span class="dep-chip" title="' + esc(depNames(b.map(t => t.id))) + '">مستنية على ' + b.length + '</span>';
+}
+function repaintDepChips() {
+  document.querySelectorAll('[data-task]').forEach(el2 => {
+    const id = el2.dataset.task; if (!id) return;
+    const chip = el2.querySelector('.dep-chip');
+    const want = depChip(id);
+    if (chip) { if (want) chip.outerHTML = want; else chip.remove(); }
+    else if (want) {
+      const a = el2.querySelector('.t-sub') || el2.querySelector('.lv-t') || el2.querySelector('.cn-head');
+      if (a) a.insertAdjacentHTML('afterend', want);
+    }
+  });
+  try { if (window.CANVAS && CANVAS.drawWires) CANVAS.drawWires([...document.querySelectorAll('.card-abs')]); } catch { }
+}
+
 /* ---------- task detail with comments ---------- */
 async function openTask(id) {
   const t = S.tasks.find(x => x.id === id); if (!t) return;
@@ -1175,6 +1260,7 @@ async function openTask(id) {
       RECURS.map(([k, l]) => '<option value="' + k + '"' + ((t.recurrence || '') === k ? ' selected' : '') + '>' + l + '</option>').join('') +
     '</select><span class="muted" id="tdRecHint">' + (t.recurrence ? 'لما البند يخلص هيتعمل نسخة جديدة لوحدها' : '') + '</span></div>' +
     (MODEL.ready() ? '' : '<div class="td-nokey">مفتاح الموديل مش متظبط — الوكيل مش هيرد على المنشن. ظبطه من <b>الإعدادات → المفاتيح</b>.</div>') +
+    '<div class="td-deps" id="tdDeps"></div>' +
     '<div class="td-subs" id="tdSubs"></div>' +
     '<h4 style="font-size:13.5px;margin:16px 0 8px">التعليقات</h4><div id="tdComments"><div class="skel skel-line"></div><div class="skel skel-line short"></div></div>' +
     '<h4 style="font-size:13.5px;margin:18px 0 8px">السجل <span class="muted" style="font-weight:400">— كل تغيير، وممكن ترجّع حالة قديمة</span></h4><div id="tdHistory"><div class="skel skel-line"></div><div class="skel skel-line short"></div></div>' +
@@ -1200,6 +1286,7 @@ async function openTask(id) {
   loadComments();
   loadHistory();
   paintSubtasks(id);
+  paintDeps(id);
   $('#tdForm').onsubmit = async (e) => {
     e.preventDefault();
     const body = ($('#tdText').value || '').trim(); if (!body) return;
@@ -1246,6 +1333,10 @@ async function openTask(id) {
     } catch (err) { toast('مش اتحفظ: ' + err.message); recSel.value = t.recurrence || ''; }
   };
   document.querySelectorAll('[data-tst]').forEach(b => b.onclick = async () => {
+    if (b.dataset.tst === 'done') {
+      const blockers = DEPS.blocked(id);
+      if (blockers.length) { toast('مش هتقفل قبل ' + depNames(blockers.map(x => x.id))); return; }
+    }
     try {
       const prev = t.status;
       await api('/rest/v1/tasks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ status: b.dataset.tst, done_at: b.dataset.tst === 'done' ? new Date().toISOString() : null }) });

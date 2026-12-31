@@ -98,7 +98,7 @@ const CANVAS = {
       const idx = { open: 0, in_progress: 1, blocked: 1, review: 2, done: 3 }[t.status] ?? 0;
       card.innerHTML = '<div class="cn-head">' + icon('check') + '<span class="t-title">' + esc(t.title) + '</span></div>' +
         '<div class="t-sub">' + (t.assignee ? esc(t.assignee.display_name) : CT('Unassigned', 'مش متكلّف')) + ' · ' + statusLabel(t.status) +
-          (typeof subChip === 'function' ? subChip(t.id) : '') + '</div>' +
+          (typeof subChip === 'function' ? subChip(t.id) : '') + (typeof depChip === 'function' ? depChip(t.id) : '') + '</div>' +
         '<div class="cn-steps">' + steps.map((s, i) => '<div class="check ' + (i <= idx ? 'done' : '') + '"><i>✓</i><span>' + s + '</span></div>').join('') + '</div>' +
         '<div class="cn-stage"><span class="cn-stage-dots">' + steps.map((s, i) => '<i class="' + (i <= idx ? 'on' : '') + '"></i>').join('') + '</span>' +
           '<span class="cn-stage-lab">' + (typeof LANG !== 'undefined' && LANG === 'en' ? 'Step ' : 'المرحلة ') + (idx + 1) + '/' + steps.length + '</span></div>';
@@ -259,7 +259,25 @@ const CANVAS = {
       const mid = (ax + bx) / 2;
       d += 'M' + ax + ' ' + ay + ' C' + mid + ' ' + ay + ',' + mid + ' ' + by + ',' + bx + ' ' + by + ' ';
     }
-    this.wires.innerHTML = d ? '<path d="' + d + '"/>' : '';
+    // a dependency is a real edge on the board: a dashed line from the waiting card to its blocker
+    let depD = '';
+    try {
+      const byId = new Map();
+      cards.forEach(c => { if (c.dataset.task) byId.set(c.dataset.task, c); });
+      if (window.DEPS) {
+        byId.forEach((c, id) => {
+          (DEPS.of(id) || []).forEach(bid => {
+            const B = byId.get(bid); if (!B) return;
+            const ax = (parseFloat(c.style.left) || 0) + c.offsetWidth / 2;
+            const ay = (parseFloat(c.style.top) || 0) + c.offsetHeight / 2;
+            const bx = (parseFloat(B.style.left) || 0) + B.offsetWidth / 2;
+            const by = (parseFloat(B.style.top) || 0) + B.offsetHeight / 2;
+            depD += 'M' + ax + ' ' + ay + ' L' + bx + ' ' + by + ' ';
+          });
+        });
+      }
+    } catch { }
+    this.wires.innerHTML = (d ? '<path d="' + d + '"/>' : '') + (depD ? '<path class="dep" d="' + depD + '"/>' : '');
   },
 
   /* ---------- interactions ---------- */
