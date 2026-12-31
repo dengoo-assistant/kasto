@@ -421,6 +421,15 @@ const CANVAS = {
         '<span class="peer-act"><span class="dot ok"></span>' + esc(a.name) + ' ' + actLabel(a.t) + '</span>').join('') : '';
       strip.hidden = !all.length;
     }
+    // who is looking at the item that is open right now
+    const vbox = document.querySelector('#itemViewers');
+    if (vbox) {
+      const id = (window.ITEMS && ITEMS.sel) || null;
+      const watching = id ? this.peerState(id) : [];
+      vbox.hidden = !watching.length;
+      vbox.innerHTML = watching.length ? '<span class="dot ok"></span>' + watching.length + ' بيشوفوا' : '';
+      vbox.title = watching.map(w => w.name || '').join('، ');
+    }
     // typing chip on the note cards
     document.querySelectorAll('.card-abs[data-note]').forEach(card => {
       const id = card.dataset.note;
