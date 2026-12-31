@@ -383,6 +383,10 @@ async function createAgent(req: Request) {
 
   const body = await req.json().catch(() => ({}));
   const { project_id, name, channel = "poll", url } = body;
+  // a light-task agent only needs to read and comment; status changes stay off unless asked for
+  const asked = Array.isArray(body.scopes) ? body.scopes.filter((x: unknown) => typeof x === "string") : null;
+  const scopes = (asked && asked.length ? asked : ["read", "comment", "status"])
+    .filter((x: string) => ["read", "comment", "status"].includes(x));
   if (!project_id || !name) return json({ error: "project_id and name required" }, 400);
 
   const { data: member } = await db.from("project_members")
@@ -400,7 +404,7 @@ async function createAgent(req: Request) {
   const raw = "dgo_live_" + [...crypto.getRandomValues(new Uint8Array(18))].map((b) => b.toString(16).padStart(2, "0")).join("");
   await db.from("agent_keys").insert({
     agent_id: profile.id, prefix: raw.slice(0, 16), key_hash: await sha256(raw),
-    scopes: ["read", "comment", "status"],
+    scopes,
   });
 
   let verified = false;
