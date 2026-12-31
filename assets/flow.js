@@ -44,11 +44,20 @@ async function afterWrite() {
 const CMDK = { root: null, items: [], i: 0 };
 
 const CMD_ICON = {
-  cmd: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6 4 12l5 6M15 6l5 6-5 6"/></svg>',
-  project: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18"/></svg>',
-  task: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 12l3 3 7-7"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>',
   agent: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><path d="m12 3 2.6 5.6L21 11l-5.4 2.4L13 19l-2.6-5.6L5 11l5.4-2.4z"/></svg>',
-  person: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>'
+  task: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 12l3 3 7-7"/></svg>',
+  board: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="7" height="7" rx="2"/><rect x="14" y="15" width="7" height="5" rx="2"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>',
+  folder: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h4l2 2.5h7A2.5 2.5 0 0 1 21 10v7.5A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>',
+  person: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8" r="3.6"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>',
+  people: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="9" cy="8.5" r="3.2"/><path d="M2.8 19.5a6.2 6.2 0 0 1 12.4 0"/><path d="M16 5.6a3.2 3.2 0 0 1 0 6"/><path d="M17.6 14.2a6.2 6.2 0 0 1 3.6 5.3"/></svg>',
+  list: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
+  grid: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg>',
+  pulse: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 12h4l2.5-6 4 12 2.5-6h5"/></svg>',
+  plug: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 3v5M15 3v5"/><path d="M6 8h12v3a6 6 0 0 1-6 6 6 6 0 0 1-6-6z"/><path d="M12 17v4"/></svg>',
+  key: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8 2 2-2 2 2 2-3 3-2-2-2 2"/></svg>',
+  inbox: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 13h4l1.5 3h5L16 13h4"/><path d="M4 13 6 5h12l2 8v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></svg>'
 };
 
 function cmdkGo(view, tab) {
@@ -64,30 +73,34 @@ function cmdkGo(view, tab) {
 function cmdkCommands() {
   const out = [];
   const inProject = !!S.project;
-  out.push({ group: 'أوامر', icon: CMD_ICON.cmd, title: 'افتح الأعضاء', sub: 'المشروع', run: () => cmdkGo('home', 'members') });
-  out.push({ group: 'أوامر', icon: CMD_ICON.cmd, title: 'ضيف وكيل جديد', sub: 'مفتاح مرة واحدة', run: () => { cmdkGo('home', 'agents'); setTimeout(() => document.querySelector('[data-go="agent"]')?.click(), 60); } });
-  out.push({ group: 'أوامر', icon: CMD_ICON.cmd, title: 'ضيف مهمة', sub: 'للبورد', run: () => { cmdkGo('home', 'tasks'); setTimeout(() => document.querySelector('[data-go="task"]')?.click(), 60); } });
-  out.push({ group: 'أوامر', icon: CMD_ICON.cmd, title: 'الوضع الليلي', sub: 'بدّل الثيم', run: () => document.getElementById('themeBtn')?.click() });
-  out.push({ group: 'أوامر', icon: CMD_ICON.cmd, title: 'مشاريعي', sub: 'كل المشاريع', run: () => cmdkGo('projects') });
-  out.push({ group: 'أوامر', icon: CMD_ICON.cmd, title: 'مهامي', sub: 'اللي عليّا', run: () => cmdkGo('mytasks') });
+  const cmd = (icon, title, sub, run, tone) => out.push({ group: 'أوامر', icon, title, sub, run, tone: tone || 'cmd' });
+  cmd(CMD_ICON.people, 'افتح الأعضاء', 'كل البشر والوكلاء في المشروع', () => cmdkGo('home', 'members'));
+  cmd(CMD_ICON.plus, 'ضيف وكيل جديد', 'بياخد مفتاح مرة واحدة', () => { cmdkGo('home', 'agents'); setTimeout(() => document.querySelector('[data-go="agent"]')?.click(), 60); }, 'agent');
+  cmd(CMD_ICON.task, 'ضيف مهمة', 'على البورد', () => { cmdkGo('home', 'tasks'); setTimeout(() => document.querySelector('[data-go="task"]')?.click(), 60); }, 'task');
+  cmd(CMD_ICON.moon, 'الوضع الليلي', 'بدّل بين الفاتح والغامق', () => document.getElementById('themeBtn')?.click());
+  cmd(CMD_ICON.folder, 'مشاريعي', 'كل المشاريع اللي انت فيها', () => cmdkGo('projects'), 'project');
+  cmd(CMD_ICON.inbox, 'مهامي', 'اللي متكلّفة عليّا ولسه مخلصتش', () => cmdkGo('mytasks'), 'task');
   if (inProject) {
-    ['canvas', 'items', 'tasks', 'activity', 'integrations', 'members'].forEach(t => {
-      out.push({ group: 'أوامر', icon: CMD_ICON.cmd, title: 'افتح تاب ' + ({ canvas: 'الكانبس', items: 'البنود', tasks: 'المهام', activity: 'النشاط', integrations: 'التكاملات', members: 'الأعضاء' }[t]), sub: 'المشروع الحالي', run: () => cmdkGo('home', t) });
-    });
+    const tabs = [['canvas', 'الكانبس', CMD_ICON.board], ['items', 'البنود', CMD_ICON.list], ['tasks', 'المهام', CMD_ICON.task], ['activity', 'النشاط', CMD_ICON.pulse], ['integrations', 'التكاملات', CMD_ICON.plug], ['members', 'الأعضاء', CMD_ICON.people]];
+    tabs.forEach(([t, l, ic]) => cmd(ic, 'افتح تاب ' + l, 'المشروع الحالي', () => cmdkGo('home', t)));
   }
-  (S.projects || []).forEach(p => out.push({
-    group: 'مشاريع', icon: CMD_ICON.project, title: p.name, sub: p.slug,
-    run: () => { S.project = p; S.tab = 'canvas'; S.view = 'home'; location.hash = '#/p/' + p.slug; if (typeof openProject === 'function') openProject(p); }
-  }));
-  (S.members || []).forEach(m => out.push({
-    group: m.kind === 'agent' ? 'وكلاء' : 'أعضاء', icon: m.kind === 'agent' ? CMD_ICON.agent : CMD_ICON.person,
-    title: m.display_name, sub: '@' + m.handle + (m.kind === 'agent' ? ' · وكيل' : ''),
-    run: () => startSpot(m)
-  }));
-  (S.tasks || []).forEach(t => out.push({
-    group: 'مهام', icon: CMD_ICON.task, title: t.title, sub: (t.assignee ? t.assignee.display_name : 'مش متكلّف') + ' · ' + statusLabel(t.status),
-    run: () => cmdkGo('home', 'tasks')
-  }));
+  (S.projects || []).forEach(p => {
+    const n = (S.tasks || []).filter(t => t.project_id === p.id && t.status !== 'done').length;
+    out.push({ group: 'مشاريع', icon: CMD_ICON.folder, tone: 'project', title: p.name, sub: n ? n + ' مهمة مفتوحة · ' + p.slug : 'مفيش مهام مفتوحة · ' + p.slug, run: () => { S.project = p; S.tab = 'canvas'; S.view = 'home'; location.hash = '#/p/' + p.slug; if (typeof openProject === 'function') openProject(p); } });
+  });
+  (S.members || []).forEach(m => {
+    const mine = (S.tasks || []).filter(t => (t.assignee_id || (t.assignee && t.assignee.id)) === m.id);
+    const open = mine.filter(t => t.status !== 'done').length;
+    const last = (S.feed || []).find(f => f.who && f.who.id === m.id);
+    const sub = m.kind === 'agent'
+      ? 'وكيل · ' + (open ? open + ' مهمة مفتوحة' : 'مفيش شغل مفتوح') + (last && last.at ? ' · آخر نشاط ' + relAgo(last.at) : '')
+      : roleLabel(m.role) + (open ? ' · ' + open + ' مهمة' : '') + (last && last.at ? ' · آخر نشاط ' + relAgo(last.at) : '');
+    out.push({ group: m.kind === 'agent' ? 'وكلاء' : 'أعضاء', icon: m.kind === 'agent' ? CMD_ICON.agent : CMD_ICON.person, tone: m.kind === 'agent' ? 'agent' : 'person', title: m.display_name, sub, run: () => startSpot(m) });
+  });
+  (S.tasks || []).forEach(t => {
+    const p = (S.projects || []).find(x => x.id === t.project_id);
+    out.push({ group: 'مهام', icon: CMD_ICON.task, tone: 'task', title: t.title, sub: (p ? p.name + ' · ' : '') + (t.assignee ? t.assignee.display_name : 'مش متكلّف') + ' · ' + statusLabel(t.status), run: () => cmdkGo('home', 'tasks') });
+  });
   return out;
 }
 
@@ -116,6 +129,11 @@ function hi(text, q) {
 
 function cmdkRender() {
   if (!CMDK.root) return;
+  const inp = CMDK.root.querySelector('.ck-in');
+  if (inp) {
+    if (inp.value !== CMDK.q) inp.value = CMDK.q || '';
+    inp.placeholder = CMDK.q ? '' : 'اكتب أمر أو اسم…';
+  }
   const q = CMDK.q.trim();
   const all = cmdkCommands().map(it => ({ ...it, score: fuzzyScore(it.title + ' ' + it.sub, q) }))
     .filter(it => !q || it.score >= 0)
@@ -136,7 +154,7 @@ function cmdkRender() {
       const idx = CMDK.items.indexOf(it);
       if (idx < 0) return '';
       return '<button class="ck-row' + (idx === CMDK.i ? ' on' : '') + '" data-i="' + idx + '">' +
-        '<span class="ck-ic">' + it.icon + '</span>' +
+        '<span class="ck-ic tone-' + (it.tone || 'cmd') + '">' + it.icon + '</span>' +
         '<span class="ck-tx"><span class="ck-t">' + hi(it.title, q) + '</span><span class="ck-s">' + hi(it.sub || '', q) + '</span></span>' +
         '<span class="ck-enter">↵</span></button>';
     }).join('');
@@ -186,14 +204,14 @@ function openCmdk(prefill) {
   root.innerHTML = '<div class="ck-scrim"></div>' +
     '<div class="ck" role="dialog" aria-label="لوحة الأوامر">' +
     '<div class="ck-top"><span class="ck-mag">' + CMD_ICON.cmd + '</span>' +
-    '<input class="ck-in" placeholder="اكتب أمر أو اسم…" aria-label="أوامر وبحث">' +
+    '<input class="ck-in" type="text" autocomplete="off" placeholder="اكتب أمر أو اسم…" aria-label="أوامر وبحث">' +
     '<span class="kbd ck-esc">esc</span></div>' +
     '<div class="ck-list"></div>' +
     '<div class="ck-foot"><span><b>↑</b><b>↓</b> تنقّل</span><span><b>↵</b> نفّذ</span><span><b>⌘K</b> اقفل</span>' +
     '<span class="ck-brand">Kasto</span></div></div>';
   document.body.append(root);
   CMDK.root = root;
-  CMDK.i = 0; CMDK.q = prefill || '';
+  CMDK.i = 0; CMDK.q = String(prefill == null ? '' : prefill);
   const input = root.querySelector('input');
   input.value = CMDK.q;
   input.oninput = () => { CMDK.q = input.value; CMDK.i = 0; cmdkRender(); };
