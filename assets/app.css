@@ -892,29 +892,24 @@ input[type="url"]::placeholder,input[type="email"]::placeholder{direction:ltr;te
 .statsbar .sb-pct{margin-top:2px}
 #itemsPage .filters{margin-top:2px}
 
-/* ---------- auth: S-curve divider + two cursors resizing a chip on the seam ---------- */
-.auth{position:relative;background:#fff}
-.auth-art{z-index:0;clip-path:url(#authS)}
+/* ---------- auth: a floating dark panel, two cursors resizing its width ---------- */
+.auth{position:relative;background:var(--panel);padding:10px;gap:10px;grid-template-columns:var(--art-w,52.5%) 1fr}
+.auth-art{z-index:0;border-radius:26px}
 .auth-art > div:not(.art-stage){position:relative;z-index:2}
-.auth-panel{position:relative;z-index:1}
-.art-stage{position:absolute;z-index:5;top:50%;left:calc(47.5% + 40px);width:420px;height:420px;margin:-210px 0 0 -210px;pointer-events:none}
-@media(max-width:900px){.art-stage{display:none}}
-.art-chip{position:absolute;top:0;left:0;transform-origin:0 0;display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border-radius:13px;
-  background:#fff;border:1px solid #E9EAEE;color:#0B0D10;font-size:11.5px;font-weight:600;white-space:nowrap;
-  box-shadow:0 16px 40px rgba(11,13,16,.18),0 2px 6px rgba(11,13,16,.10);will-change:transform;opacity:0}
-.art-chip .ac-dot{width:8px;height:8px;border-radius:50%;background:linear-gradient(135deg,#FF6B4A,#6C5CE7);flex:none}
-.art-chip .ac-w{display:none}
-.ac-grip{position:absolute;width:11px;height:11px;border-radius:4px;border:2px solid #fff;box-shadow:0 2px 8px rgba(11,13,16,.28);opacity:0}
-.ac-grip.g-a{right:-6px;bottom:-6px;background:#FF6B4A}
-.ac-grip.g-b{left:-6px;top:-6px;background:#6C5CE7}
-.art-cur{position:absolute;top:0;left:0;display:flex;flex-direction:column;align-items:flex-start;will-change:transform;opacity:0;transform-origin:0 0}
+.auth-panel{position:relative;z-index:1;border-radius:26px}
+.art-stage{position:absolute;inset:0;z-index:6;pointer-events:none}
+.art-cur{position:absolute;top:0;left:0;display:flex;flex-direction:column;align-items:flex-start;direction:ltr;will-change:transform;opacity:0;transform-origin:0 0}
 .art-cur svg{filter:drop-shadow(0 4px 10px rgba(0,0,0,.35))}
 .cur-tag{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;margin:1px 0 0 11px;white-space:nowrap}
 .cur-human .cur-tag{background:#FF6B4A;color:#2a0d05}
 .cur-agent .cur-tag{background:#6C5CE7;color:#fff}
+@media(max-width:900px){
+  .auth{padding:0;gap:0;grid-template-columns:1fr}
+  .auth-panel{border-radius:0}
+  .art-stage{display:none}
+}
 @media(prefers-reduced-motion:reduce){
   .art-cur{display:none}
-  .ac-grip{display:none}
 }
 
 /* ---------- soft curves: panels float on a dark backdrop, boundaries are curved ---------- */

@@ -256,7 +256,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '148';
+const APP_V = '150';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -1149,74 +1149,66 @@ function renderSettings(v) {
 /* ---------- auth art: two cursors working the canvas ---------- */
 function initAuthArt() {
   const stage = document.getElementById('artStage');
-  const chip = document.getElementById('artChip');
   const human = document.getElementById('curHuman');
   const agent = document.getElementById('curAgent');
   const auth = document.getElementById('auth');
-  if (!stage || !chip || !human || !agent) return;
+  const art = document.querySelector('.auth-art');
+  if (!stage || !human || !agent || !auth || !art) return;
   if (stage.dataset.wired) { if (window.__artStart) window.__artStart(); return; }
   stage.dataset.wired = '1';
   let raf = null;
 
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let CW = 190, CH = 36;
-  const measure = () => { CW = chip.offsetWidth || 190; CH = chip.offsetHeight || 36; };
-  requestAnimationFrame(measure);
-  window.addEventListener('resize', measure);
   const B = (a, b, c, d, t) => { const u = 1 - t; return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d; };
   const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
   const clamp01 = v => Math.max(0, Math.min(1, v));
   const seg = (p, a, b) => clamp01((p - a) / (b - a));
-  const D = 13000;
+  const D = 16000;
+  const F0 = 52.5, F1 = 62;            // dark panel width, % of the grid content box
+  const PAD = 10, GAP = 10;
 
-  const gripA = document.getElementById('gripA'), gripB = document.getElementById('gripB');
   const put = (el, x, y, o, sc) => {
     el.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)' + (sc && sc !== 1 ? ' scale(' + sc + ')' : '');
     if (o != null) el.style.opacity = o.toFixed(2);
   };
+  const setW = f => auth.style.setProperty('--art-w', f.toFixed(3) + '%');
 
-  // the chip sits on the seam; the human drags its bottom-right corner to grow it,
-  // the agent takes the top-left corner and returns it to the original size
+  // the human widens the dark panel by dragging its inner edge; the agent drags it back
   function frame(now) {
-    if (auth && auth.hidden) { raf = null; return; }
-    const W = stage.clientWidth || 420, H = stage.clientHeight || 420;
-    if (reduce.matches) {
-      chip.style.transform = 'translate3d(' + (W / 2 - CW / 2).toFixed(1) + 'px,' + (H / 2 - CH / 2).toFixed(1) + 'px,0)';
-      chip.style.opacity = '.95';
-      human.style.opacity = 0; agent.style.opacity = 0;
-      if (gripA) gripA.style.opacity = 0; if (gripB) gripB.style.opacity = 0;
-      raf = requestAnimationFrame(frame); return;
-    }
-    const p = (now % D) / D;
-    const CCX = W / 2, CCY = H / 2;
+    if (auth.hidden) { raf = null; return; }
+    const W = auth.clientWidth, H = auth.clientHeight;
+    if (reduce.matches) { setW(F0); human.style.opacity = 0; agent.style.opacity = 0; raf = requestAnimationFrame(frame); return; }
+    const p = ((now % D) / D);
 
-    let s = 1;
-    if (p >= .22 && p < .44) s = 1 + .7 * ease(seg(p, .22, .44));
-    else if (p >= .44 && p < .60) s = 1.7;
-    else if (p >= .60 && p < .82) s = 1.7 - .7 * ease(seg(p, .60, .82));
-    const cw = CW * s, ch = CH * s;
-    chip.style.transform = 'translate3d(' + (CCX - cw / 2).toFixed(1) + 'px,' + (CCY - ch / 2).toFixed(1) + 'px,0) scale(' + s.toFixed(4) + ')';
-    chip.style.opacity = '1';
-    const brx = CCX + cw / 2, bry = CCY + ch / 2;   // human handle
-    const tlx = CCX - cw / 2, tly = CCY - ch / 2;   // agent handle
-    if (gripA) gripA.style.opacity = (p >= .18 && p < .48) ? '1' : '0';
-    if (gripB) gripB.style.opacity = (p >= .56 && p < .88) ? '1' : '0';
+    let f = F0;
+    if (p >= .28 && p < .50) f = F0 + (F1 - F0) * ease(seg(p, .28, .50));
+    else if (p >= .50 && p < .83) f = F1;
+    else if (p >= .83 && p < .97) f = F1 - (F1 - F0) * ease(seg(p, .83, .97));
+    setW(f);
 
-    // human: rises from below, holds the corner, enlarges, leaves
-    let hx = -60, hy = H + 50, ho = 0, hs = 1;
-    if (p < .05) { ho = 0; }
-    else if (p < .20) { const k = ease(seg(p, .05, .20)); hx = B(W * .34, W * .30, brx - W * .12, brx - 2, k); hy = B(H + 50, H * .88, bry + H * .16, bry - 2, k); ho = seg(p, .05, .10); }
-    else if (p < .46) { hx = brx - 2; hy = bry - 2; ho = 1; hs = .93; }
-    else if (p < .56) { const k = ease(seg(p, .46, .56)); hx = B(brx - 2, brx - W * .05, W * .26, -70, k); hy = B(bry - 2, bry + H * .10, H * .90, H + 60, k); ho = 1 - seg(p, .48, .55); }
+    const content = W - PAD * 2;
+    const bx = W - PAD - content * f / 100;      // the panel's inner edge (RTL: its left edge)
+    const hy0 = H * .46, ay0 = H * .55;
+
+    // human: in from the dark side, short hover, grab, drag left, hold, release, leave
+    let hx = bx + 300, hy = H * .14, ho = 0, hs = 1;
+    if (p < .04) { ho = 0; }
+    else if (p < .16) { const k = ease(seg(p, .04, .16)); hx = B(bx + 300, bx + 250, bx + 90, bx + 4, k); hy = B(H * .14, H * .18, H * .30, hy0, k); ho = seg(p, .04, .09); }
+    else if (p < .24) { hx = bx + 4; hy = hy0; ho = 1; }                                  // hover pause
+    else if (p < .28) { const k = seg(p, .24, .28); hx = bx + 4; hy = hy0 + 1.5 * k; ho = 1; hs = 1 - .08 * k; }
+    else if (p < .57) { hx = bx + 4; hy = hy0 + 1.5; ho = 1; hs = .92; }                    // drag + hold
+    else if (p < .67) { const k = ease(seg(p, .57, .67)); hx = B(bx + 4, bx + 60, bx + 190, bx + 300, k); hy = B(hy0 + 1.5, hy0 + H * .06, H * .60, H * .74, k); ho = 1 - seg(p, .60, .67); }
     else { ho = 0; }
     put(human, hx, hy, ho, hs);
 
-    // agent: comes in from the dark side, holds the opposite corner, returns the chip
-    let ax = W + 60, ay = H * .18, ao = 0, as = 1;
-    if (p < .46) { ao = 0; }
-    else if (p < .58) { const k = ease(seg(p, .46, .58)); ax = B(W + 60, W * .84, tlx + W * .12, tlx + 2, k); ay = B(H * .16, H * .22, tly - H * .10, tly + 2, k); ao = seg(p, .46, .51); }
-    else if (p < .86) { ax = tlx + 2; ay = tly + 2; ao = 1; as = .93; }
-    else { const k = ease(seg(p, .86, .96)); ax = B(tlx + 2, tlx + W * .10, W * .82, W + 70, k); ay = B(tly + 2, tly - H * .10, H * .18, H * .12, k); ao = 1 - seg(p, .88, .96); }
+    // agent: in from the dark side lower down, hovers, grabs, drags the edge back, leaves
+    let ax = bx + 340, ay = H * .88, ao = 0, as = 1;
+    if (p < .60) { ao = 0; }
+    else if (p < .72) { const k = ease(seg(p, .60, .72)); ax = B(bx + 340, bx + 290, bx + 110, bx - 4, k); ay = B(H * .88, H * .84, H * .68, ay0, k); ao = seg(p, .60, .65); }
+    else if (p < .79) { ax = bx - 4; ay = ay0; ao = 1; }                                   // hover pause
+    else if (p < .83) { const k = seg(p, .79, .83); ax = bx - 4; ay = ay0 + 1.5 * k; ao = 1; as = 1 - .08 * k; }
+    else if (p < .98) { ax = bx - 4; ay = ay0 + 1.5; ao = 1; as = .92; }                    // drag back + hold
+    else { ax = bx - 4; ay = ay0 + 1.5; ao = 1 - seg(p, .98, 1); }
     put(agent, ax, ay, ao, as);
 
     raf = requestAnimationFrame(frame);
