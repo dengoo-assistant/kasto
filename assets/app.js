@@ -96,6 +96,8 @@ const EN = {
   'جاهز — مستني تاسك يتكلّف له': 'Ready — waiting for a task', 'لقطة من الموقع': 'Screenshot from the site',
   'متوقف': 'Paused', 'ملغية': 'Cancelled', 'منتهية': 'Expired',
   'بشر ووكلاء في نفس المشروع.': 'Humans and agents in one project.', '+ وكيل': '+ Agent',
+  'التكرار': 'Repeat', 'بدون تكرار': 'No repeat', 'كل يوم': 'Daily', 'كل أسبوع': 'Weekly', 'كل شهر': 'Monthly',
+  'لما البند يخلص هيتعمل نسخة جديدة لوحدها': 'A fresh copy is created when this is marked done',
   'مالك': 'Owner', 'مراجع': 'Reviewer', 'وكيل': 'Agent', 'منشن': 'Mention', 'كتب نوت': 'Note',
   'اتكلّف بتاسك': 'Assigned', 'اختيار من قائمة': 'Select', 'نص': 'Text', 'رقم': 'Number', 'تاريخ': 'Date',
   'الوكيل بيتعمل من جوه المشروع، بياخد مفتاح مرة واحدة، ومش بيتسجل زي البشر.': 'An agent is created inside the project, gets a key once, and never signs up like a human.',
@@ -644,11 +646,41 @@ function enableBoardDrag(board) {
     try {
       await api('/rest/v1/tasks?id=eq.' + t.id, { method: 'PATCH', body: JSON.stringify({ status: t.status }) });
       toast('اتنقل لـ ' + statusLabel(t.status));
+      if (t.status === 'done') spawnRecurrence(t);
     } catch (err) { t.status = prev; toast('مش اتنقل: ' + err.message); }
     if (window.__repaintTasks) window.__repaintTasks();
   };
   board.addEventListener('pointerup', end);
   board.addEventListener('pointercancel', end);
+}
+
+/* ---------- recurring tasks ---------- */
+const RECURS = [['', 'بدون تكرار'], ['daily', 'كل يوم'], ['weekly', 'كل أسبوع'], ['monthly', 'كل شهر']];
+const recursLabel = (r) => (RECURS.find(x => x[0] === r) || RECURS[0])[1];
+async function spawnRecurrence(t) {
+  if (!t || !t.recurrence || t.__spawned) return;
+  const base = t.due_at ? new Date(t.due_at) : new Date();
+  const next = new Date(base);
+  const step = () => {
+    if (t.recurrence === 'daily') next.setDate(next.getDate() + 1);
+    else if (t.recurrence === 'weekly') next.setDate(next.getDate() + 7);
+    else next.setMonth(next.getMonth() + 1);
+  };
+  step();
+  let guard = 0;
+  while (next.getTime() <= Date.now() && guard++ < 400) step();
+  const row = {
+    project_id: t.project_id, title: t.title, body: t.body || null, status: 'open',
+    priority: t.priority || null, assignee_id: t.assignee_id || null,
+    due_at: next.toISOString(), recurrence: t.recurrence, recurrence_of: t.id,
+    created_by: S.me ? S.me.id : null,
+  };
+  try {
+    await api('/rest/v1/tasks', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify([row]) });
+    t.__spawned = true;
+    toast('اتعمل التكرار الجاي: ' + next.toLocaleDateString('ar-EG'));
+    await refreshProject();
+  } catch (err) { toast('مش اتعمل التكرار: ' + err.message); }
 }
 
 /* ---------- task detail with comments ---------- */
@@ -660,10 +692,14 @@ async function openTask(id) {
       '<span class="badge ' + (t.status === 'done' ? 'ok' : t.status === 'blocked' ? 'bad' : 'info') + '">' + esc(statusLabel(t.status)) + '</span>' +
       (a ? '<span class="badge"><span class="avatar xs ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span> ' + esc(a.display_name) + '</span>' : '') +
       (t.due_at ? '<span class="badge">تسليم ' + new Date(t.due_at).toLocaleDateString('ar-EG') + '</span>' : '') +
+      (t.recurrence ? '<span class="badge info">متكرر · ' + esc(recursLabel(t.recurrence)) + '</span>' : '') +
     '</div>' +
     (t.body ? '<p class="td-body">' + esc(t.body) + '</p>' : '') +
     '<div class="td-status">' + [['open', 'جديد'], ['in_progress', 'شغال'], ['review', 'مراجعة'], ['done', 'خلص'], ['blocked', 'متوقف']].map(([k, l]) =>
       '<button class="seg' + (t.status === k ? ' on' : '') + '" data-tst="' + k + '">' + l + '</button>').join('') + '</div>' +
+    '<div class="td-rec"><label for="tdRec">التكرار</label><select id="tdRec">' +
+      RECURS.map(([k, l]) => '<option value="' + k + '"' + ((t.recurrence || '') === k ? ' selected' : '') + '>' + l + '</option>').join('') +
+    '</select><span class="muted" id="tdRecHint">' + (t.recurrence ? 'لما البند يخلص هيتعمل نسخة جديدة لوحدها' : '') + '</span></div>' +
     '<h4 style="font-size:13.5px;margin:16px 0 8px">التعليقات</h4><div id="tdComments"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>' +
     '<form class="note-form" id="tdForm" style="margin-top:10px"><textarea id="tdText" rows="2" placeholder="اكتب تعليق… اكتب @ لمنشن حد"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">إرسال</button></form></div>');
   $('#tdClose').onclick = closeModal;
@@ -694,12 +730,23 @@ async function openTask(id) {
     } catch (err) { toast('مش اتبعت: ' + err.message); }
     if (btn) btn.disabled = false;
   };
+  const recSel = $('#tdRec');
+  if (recSel) recSel.onchange = async () => {
+    const val = recSel.value || null;
+    try {
+      await api('/rest/v1/tasks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ recurrence: val }) });
+      t.recurrence = val;
+      if ($('#tdRecHint')) $('#tdRecHint').textContent = val ? 'لما البند يخلص هيتعمل نسخة جديدة لوحدها' : '';
+      toast(val ? 'التكرار: ' + recursLabel(val) : 'اتشال التكرار');
+    } catch (err) { toast('مش اتحفظ: ' + err.message); recSel.value = t.recurrence || ''; }
+  };
   document.querySelectorAll('[data-tst]').forEach(b => b.onclick = async () => {
     try {
       await api('/rest/v1/tasks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ status: b.dataset.tst }) });
       t.status = b.dataset.tst;
       toast('الحالة: ' + statusLabel(t.status));
       closeModal();
+      if (b.dataset.tst === 'done') spawnRecurrence(t);
       if (window.__repaintTasks) window.__repaintTasks();
     } catch (err) { toast('مش اتحفظ: ' + err.message); }
   });
