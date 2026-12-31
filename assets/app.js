@@ -221,9 +221,14 @@ function renderProject(v) {
   });
 
   if (S.tab === 'canvas') return renderCanvasTab(v);
-  if (S.tab === 'tasks') return renderTasksTab(v);
-  if (S.tab === 'activity') return renderActivityTab(v);
-  if (S.tab === 'members') return renderMembersTab(v);
+  const body = el('div', 'proj-body');
+  const pane = el('div', 'tab-pane');
+  body.append(pane, livePanel());
+  v.append(body);
+  mountLive(body.querySelector('.live'));
+  if (S.tab === 'tasks') return renderTasksTab(pane);
+  if (S.tab === 'activity') return renderActivityTab(pane);
+  if (S.tab === 'members') return renderMembersTab(pane);
 }
 
 function renderCanvasTab(v) {
@@ -248,6 +253,8 @@ function mountLive(panel) {
   if (!panel) return;
   const list = panel.querySelector('#liveList');
   paintLiveList(list);
+  const oldFab = document.querySelector('.sheet-fab');
+  if (oldFab) oldFab.remove();
   if (window.innerWidth <= 1080) {
     const fab = el('button', 'sheet-fab', 'النشاط المباشر');
     fab.onclick = () => panel.classList.toggle('open');
