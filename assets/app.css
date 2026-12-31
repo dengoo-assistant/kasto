@@ -1648,3 +1648,6 @@ html[data-theme="dark"] .vs-time{background:rgba(255,255,255,.07);border-color:r
 .today-d{font-size:11.5px;color:var(--ink-3);flex:0 0 auto}
 html[data-theme="dark"] .today-g{background:var(--surface-2)}
 html[data-theme="dark"] .today-gh{background:rgba(255,255,255,.05)}
+
+/* a numeric box that got letters in it, from either keyboard */
+input.bad{border-color:#E5484D!important;box-shadow:0 0 0 3px rgba(229,72,77,.12)!important;background:rgba(229,72,77,.05)!important}

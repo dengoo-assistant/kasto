@@ -1479,6 +1479,23 @@ function renderTimeline(host) {
   host.querySelectorAll('.tl-row').forEach(r => r.onclick = () => openTask(r.dataset.tid));
 }
 
+/* ---------- numbers from an Arabic keyboard ----------
+   Arabic-Indic (٠-٩) and Persian (۰-۹) digits, the Arabic decimal separator and thousands
+   separators all reach the board from phones and spreadsheets. Every number the app stores or
+   sends goes through normDigits first, so a value is never handed to the database in a shape
+   it cannot read. */
+function normDigits(v) {
+  if (v == null) return '';
+  let s = String(v);
+  s = s.replace(/[\u200E\u200F\u061C\u202A-\u202E]/g, '');
+  s = s.replace(/[\u0660-\u0669]/g, d => String(d.charCodeAt(0) - 0x0660));
+  s = s.replace(/[\u06F0-\u06F9]/g, d => String(d.charCodeAt(0) - 0x06F0));
+  s = s.replace(/[\u066B]/g, '.').replace(/[\u066C\u060C,\u00A0\s]/g, '');
+  return s.trim();
+}
+function numOk(v) { const s = normDigits(v); return s === '' || /^-?\d+(\.\d+)?$/.test(s); }
+function numOrNull(v) { const s = normDigits(v); if (s === '' || !/^-?\d+(\.\d+)?$/.test(s)) return null; return Number(s); }
+
 /* ---------- CSV in and out ----------
    Export writes what a spreadsheet expects: a header row, quoted cells, a BOM so Arabic opens right
    in Excel. Import reads the same shape back and creates the tasks it finds. */
@@ -1548,7 +1565,7 @@ async function importTasksCsv(file) {
       project_id: S.project.id, title, status: (si >= 0 ? String(r[si] || '').trim() : '') || 'open',
       assignee_id: who ? (byName.get(who) || null) : null,
       due_at: /^\d{4}-\d{2}-\d{2}$/.test(due) ? new Date(due + 'T12:00:00').toISOString() : null,
-      priority: pi >= 0 ? (Number(r[pi]) || null) : null,
+      priority: pi >= 0 ? numOrNull(r[pi]) : null,
       body: bi >= 0 ? String(r[bi] || '') : null,
       created_by: S.me ? S.me.id : null,
     };
@@ -1840,15 +1857,21 @@ function paintCustomFields(i, host, table) {
         input = '<select data-cf="' + esc(d.key) + '" style="width:100%;max-width:100%;min-width:0;box-sizing:border-box"><option value="">—</option>' +
           (d.options || []).map(o => '<option value="' + esc(o) + '"' + (String(val) === o ? ' selected' : '') + '>' + esc(o) + '</option>').join('') + '</select>';
       } else {
-        const t = d.type === 'number' ? 'number' : d.type === 'date' ? 'date' : d.type === 'amount' ? 'number' : 'text';
-        const extra = d.type === 'amount' ? ' step="0.01" min="0" inputmode="decimal" placeholder="0.00"' : '';
-        input = '<input data-cf="' + esc(d.key) + '" style="width:100%;max-width:100%;box-sizing:border-box" type="' + t + '"' + extra + ' value="' + esc(val) + '">' +
+        const t = d.type === 'date' ? 'date' : (d.type === 'number' || d.type === 'amount') ? 'text' : 'text';
+        const extra = d.type === 'amount' ? ' step="0.01" min="0" inputmode="decimal" placeholder="0.00"' : d.type === 'number' ? ' inputmode="decimal"' : '';
+        const shown = (d.type === 'number' || d.type === 'amount') ? esc(normDigits(val)) : esc(val);
+        input = '<input data-cf="' + esc(d.key) + '"' + (d.type === 'number' || d.type === 'amount' ? ' data-num="1"' : '') + ' style="width:100%;max-width:100%;box-sizing:border-box" type="' + t + '"' + extra + ' value="' + shown + '">' +
           (d.type === 'amount' && String(val) !== '' ? '<span class="cf-money">' + esc(money(val)) + '</span>' : '');
       }
       return '<label class="cf-lab"><span>' + esc(d.label) + '</span>' + input + '</label>';
     }).join('') + '</div>';
   host.querySelectorAll('[data-cf]').forEach(inp => inp.onchange = async () => {
     const k = inp.dataset.cf, def = defs.find(x => x.key === k) || {};
+    if (inp.dataset.num) {
+      inp.value = normDigits(inp.value);
+      if (!numOk(inp.value)) { inp.classList.add('bad'); toast('اكتب رقم بالعربي أو الإنجليزي — بدون حروف'); return; }
+      inp.classList.remove('bad');
+    }
     const v = inp.value.trim();
     const next = Object.assign({}, (i.fields && typeof i.fields === 'object') ? i.fields : {});
     if (v) next[k] = v; else delete next[k];
@@ -4307,3 +4330,24 @@ if ('serviceWorker' in navigator) {
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paint); else paint();
 })();
+
+/* ---------- one place that fixes numbers as they are typed ----------
+   The board used to take whatever the keyboard produced. Now any numeric box normalizes its
+   value while you type and refuses to save letters, wherever it lives on the board. */
+document.addEventListener('input', (e) => {
+  const el = e.target;
+  if (!el || el.tagName !== 'INPUT' || !el.dataset.num) return;
+  const before = el.value, after = normDigits(before);
+  if (after !== before) {
+    const pos = el.selectionStart;
+    el.value = after;
+    try { el.setSelectionRange(pos, pos); } catch { }
+  }
+  el.classList.toggle('bad', !numOk(el.value));
+}, true);
+document.addEventListener('blur', (e) => {
+  const el = e.target;
+  if (!el || el.tagName !== 'INPUT' || !el.dataset.num) return;
+  el.value = normDigits(el.value);
+  el.classList.toggle('bad', !numOk(el.value));
+}, true);
