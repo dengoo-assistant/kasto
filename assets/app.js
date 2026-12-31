@@ -1154,6 +1154,79 @@ async function agentReply(taskId, agent, body) {
   if (h2) { h2.append(row); try { row.scrollIntoView({ block: 'nearest' }); } catch { } }
 }
 
+/* ---------- time on a task ----------
+   One timer runs at a time; the running one is remembered so a reload does not lose it. Totals are
+   kept per task and per project on this device through one adapter. */
+const TIMER = {
+  K: 'kasto-time',
+  all() { try { return JSON.parse(localStorage.getItem(this.K) || '{}') || {}; } catch { return {}; } },
+  save(o) { try { localStorage.setItem(this.K, JSON.stringify(o)); } catch { } },
+  proj() { return ((S.project && S.project.id) || 'none'); },
+  running() { const a = this.all(); return a.running && a.running.project === this.proj() ? a.running : null; },
+  totalOf(taskId) {
+    const a = this.all();
+    const base = ((a.totals || {})[this.proj()] || {})[taskId] || 0;
+    const r = this.running();
+    return base + (r && r.taskId === taskId ? Math.max(0, Math.floor((Date.now() - r.startedAt) / 1000)) : 0);
+  },
+  projectTotal() {
+    const a = this.all();
+    const t = (a.totals || {})[this.proj()] || {};
+    let sum = Object.values(t).reduce((x, y) => x + (y || 0), 0);
+    const r = this.running();
+    if (r) sum += Math.max(0, Math.floor((Date.now() - r.startedAt) / 1000));
+    return sum;
+  },
+  start(taskId) {
+    const a = this.all();
+    if (a.running) this.stop();
+    a.running = { project: this.proj(), taskId, startedAt: Date.now() };
+    this.save(a);
+  },
+  stop() {
+    const a = this.all();
+    if (!a.running) return 0;
+    const secs = Math.max(0, Math.floor((Date.now() - a.running.startedAt) / 1000));
+    a.totals = a.totals || {};
+    const pr = a.totals[a.running.project] || (a.totals[a.running.project] = {});
+    pr[a.running.taskId] = (pr[a.running.taskId] || 0) + secs;
+    a.running = null;
+    this.save(a);
+    return secs;
+  },
+};
+window.TIMER = TIMER;
+
+function clock(secs) {
+  const s = Math.max(0, Math.floor(secs || 0));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = s % 60;
+  const two = (n) => String(n).padStart(2, '0');
+  return h ? h + ':' + two(m) + ':' + two(r) : two(m) + ':' + two(r);
+}
+
+function paintTimer(taskId, host) {
+  if (!host) return;
+  const run = TIMER.running();
+  const mine = run && run.taskId === taskId;
+  host.innerHTML = '<div class="td-timer"><span class="td-timer-l">الوقت</span>' +
+    '<span class="td-timer-v' + (mine ? ' on' : '') + '" id="tdTimerV">' + clock(TIMER.totalOf(taskId)) + '</span>' +
+    '<button class="btn sm ' + (mine ? 'ghost danger' : 'primary') + '" id="tdTimerB" type="button">' + (mine ? 'وقّف' : 'ابدأ') + '</button>' +
+    (run && !mine ? '<span class="muted" style="font-size:11.5px">فيه مؤقت شغال على مهمة تانية</span>' : '') + '</div>';
+  const b = host.querySelector('#tdTimerB');
+  if (b) b.onclick = () => {
+    if (mine) { const s = TIMER.stop(); toast('اتسجل ' + clock(s)); }
+    else TIMER.start(taskId);
+    paintTimer(taskId, host);
+    try { if (window.__repaintTasks) window.__repaintTasks(); } catch { }
+  };
+  clearInterval(host._t);
+  host._t = setInterval(() => {
+    const v = host.querySelector('#tdTimerV');
+    if (!v || !host.isConnected) { clearInterval(host._t); return; }
+    v.textContent = clock(TIMER.totalOf(taskId));
+  }, 1000);
+}
+
 /* ---------- dependencies: a task that waits on another ----------
    Same shape as the checklist: one adapter so the day a `task_deps` table exists only these two
    functions change. Stored per project, blocker lists keyed by the blocked task. */
@@ -1260,6 +1333,7 @@ async function openTask(id) {
       RECURS.map(([k, l]) => '<option value="' + k + '"' + ((t.recurrence || '') === k ? ' selected' : '') + '>' + l + '</option>').join('') +
     '</select><span class="muted" id="tdRecHint">' + (t.recurrence ? 'لما البند يخلص هيتعمل نسخة جديدة لوحدها' : '') + '</span></div>' +
     (MODEL.ready() ? '' : '<div class="td-nokey">مفتاح الموديل مش متظبط — الوكيل مش هيرد على المنشن. ظبطه من <b>الإعدادات → المفاتيح</b>.</div>') +
+    '<div class="td-time" id="tdTime"></div>' +
     '<div class="td-fields" id="tdFields"></div>' +
     '<div class="td-deps" id="tdDeps"></div>' +
     '<div class="td-subs" id="tdSubs"></div>' +
@@ -1289,6 +1363,7 @@ async function openTask(id) {
   paintSubtasks(id);
   paintDeps(id);
   paintTaskFields(t, document.getElementById('tdFields'));
+  paintTimer(id, document.getElementById('tdTime'));
   $('#tdForm').onsubmit = async (e) => {
     e.preventDefault();
     const body = ($('#tdText').value || '').trim(); if (!body) return;
