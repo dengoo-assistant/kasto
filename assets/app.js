@@ -477,9 +477,48 @@ function renderTeam(v) {
   wrap.append(g); v.append(wrap);
 }
 
+/* ---------- agent performance ---------- */
+function agentStats(a) {
+  const mine = S.tasks.filter(t => t.assignee_id === a.id || (t.assignee && t.assignee.id === a.id));
+  const done = mine.filter(t => t.status === 'done');
+  const live = mine.filter(t => t.status !== 'done');
+  const spans = done.filter(t => t.done_at && t.created_at).map(t => (new Date(t.done_at) - new Date(t.created_at)) / 3600000);
+  const avg = spans.length ? spans.reduce((x, y) => x + y, 0) / spans.length : null;
+  const onTime = done.filter(t => t.due_at && t.done_at && new Date(t.done_at) <= new Date(t.due_at + 'T23:59:59')).length;
+  const withDue = done.filter(t => t.due_at).length;
+  const feed = (S.feed || []).filter(f => f.who && f.who.id === a.id);
+  const last = feed.length ? feed[0].at : (mine.length ? mine.map(t => t.updated_at).sort().pop() : null);
+  const pct = mine.length ? Math.round((done.length / mine.length) * 100) : 0;
+  return { total: mine.length, done: done.length, live: live.length, avg, onTime, withDue, pct, last, acts: feed.length };
+}
+function renderAgentDash(host) {
+  if (!S.agents.length) { host.innerHTML = ''; return; }
+  host.innerHTML = S.agents.map(a => {
+    const s = agentStats(a);
+    const rate = s.withDue ? Math.round((s.onTime / s.withDue) * 100) : null;
+    return '<div class="acard"><div class="acard-h"><span class="avatar agent">' + esc(initials(a.display_name)) + '</span>' +
+      '<div style="flex:1;min-width:0"><b>' + esc(a.display_name) + '</b><i>' + (s.last ? 'آخر حركة ' + when(s.last) : 'لسه مفيش نشاط') + '</i></div>' +
+      '<span class="acard-pct">' + s.pct + '%</span></div>' +
+      '<div class="abar"><i style="width:' + s.pct + '%"></i></div>' +
+      '<div class="acard-kpis">' +
+        '<span><b>' + s.total + '</b>مكلّف</span>' +
+        '<span><b>' + s.done + '</b>خلص</span>' +
+        '<span><b>' + s.live + '</b>شغال</span>' +
+        '<span><b>' + (s.avg == null ? '—' : (s.avg < 1 ? Math.round(s.avg * 60) + 'د' : s.avg.toFixed(1) + 'س')) + '</b>متوسط الإنجاز</span>' +
+        '<span><b>' + (rate == null ? '—' : rate + '%') + '</b>في الموعد</span>' +
+      '</div></div>';
+  }).join('');
+}
+
 function renderAgents(v) {
   const wrap = el('div', 'pad');
   wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">وكلاء الذكاء الاصطناعي</h2><div class="muted">الوكيل بيتعمل من جوه المشروع، بياخد مفتاح مرة واحدة، ومش بيتسجل زي البشر.</div></div><button class="btn primary" data-go="agent">+ وكيل</button></div>';
+  if (S.agents.length) {
+    const dh = el('div', 'adash');
+    dh.innerHTML = '<div class="adash-h"><h3>أداء الوكلاء</h3><span class="muted">من التاسكات والنشاط الفعلي، مش تقديرات</span></div><div class="agrid" id="agrid"></div>';
+    wrap.append(dh);
+    renderAgentDash(dh.querySelector('#agrid'));
+  }
   const list = el('div', 'list');
   if (!S.agents.length) list.innerHTML = '<div class="empty"><h3>مفيش وكلاء</h3><p>ضيف وكيل واديله مفتاحه — هيعرف يقرا التاسكات ويرد لوحده.</p></div>';
   S.agents.forEach(a => {

@@ -649,3 +649,22 @@ html[data-theme="dark"] .kcard{background:var(--surface)}
 
 /* a wide board must scroll inside its own box, never widen the page */
 #view,.tab-pane,.proj-body,.pad{min-width:0}
+
+/* agent performance */
+.adash{margin-bottom:16px}
+.adash-h{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+.adash-h h3{font-size:15px}
+.adash-h span{font-size:12px}
+.agrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.acard{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px}
+.acard-h{display:flex;align-items:center;gap:10px}
+.acard-h b{font-size:13.5px;display:block}
+.acard-h i{font-style:normal;font-size:11.5px;color:var(--ink-3)}
+.acard-pct{margin-inline-start:auto;font-size:13px;font-weight:700;color:var(--agent)}
+.abar{height:6px;border-radius:999px;background:var(--bg-2);margin:10px 0 12px;overflow:hidden}
+.abar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#8B7BF0,#6C5CE7)}
+.acard-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 10px}
+.acard-kpis span{display:flex;flex-direction:column;font-size:10.5px;color:var(--ink-3)}
+.acard-kpis b{font-size:14px;color:var(--ink);font-weight:700}
+html[data-theme="dark"] .acard{background:var(--surface-2)}
+html[data-theme="dark"] .abar{background:rgba(255,255,255,.08)}
