@@ -35,12 +35,23 @@ function currentFilters() {
   const f = {};
   ['status', 'sev', 'area', 'kind', 'tag'].forEach(k => { if (ITEMS[k]) f[k] = ITEMS[k]; });
   if (ITEMS.deliver) f.deliver = true;
+  // a saved view of the tasks tab carries its own filters, not just the view name
+  if (typeof TF !== 'undefined') {
+    const t = {};
+    ['q', 'who', 'st', 'due'].forEach(k => { if (TF[k]) t[k] = TF[k]; });
+    if (Object.keys(t).length) f.tasks = t;
+  }
   return f;
 }
 
 function applySaved(v) {
   ['status', 'sev', 'area', 'kind', 'tag'].forEach(k => { ITEMS[k] = (v.filters && v.filters[k]) || null; });
   ITEMS.deliver = !!(v.filters && v.filters.deliver);
+  if (typeof TF !== 'undefined') {
+    const t = (v.filters && v.filters.tasks) || {};
+    TF.q = t.q || ''; TF.who = t.who || ''; TF.st = t.st || ''; TF.due = t.due || '';
+    if (typeof applyTaskFilters === 'function') applyTaskFilters(false);
+  }
   setViewMode(v.view || 'board');
 }
 

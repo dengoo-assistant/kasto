@@ -1603,3 +1603,13 @@ html[data-theme="dark"] .td-timer{background:var(--surface-2)}
 /* the view switch sits in its own row above the board, never on top of a card */
 .view-switch.in-canvas{position:static;margin:10px auto 4px;width:max-content;max-width:calc(100% - 24px);
   flex-wrap:wrap;justify-content:center;box-shadow:0 1px 2px rgba(20,16,40,.06)}
+
+/* ---------- task filter bar ---------- */
+.tf-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.tf-bar input,.tf-bar select{padding:7px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:12.5px;background:#fff;color:var(--ink)}
+.tf-bar input{flex:1 1 190px;min-width:150px}
+.tf-bar select{flex:0 0 auto;max-width:170px}
+.tf-bar input:focus,.tf-bar select:focus{outline:none;border-color:var(--agent);box-shadow:0 0 0 3px rgba(108,92,231,.14)}
+.tf-count{font-size:11.5px;color:var(--ink-3);margin-inline-start:auto}
+html[data-theme="dark"] .tf-bar input,html[data-theme="dark"] .tf-bar select{background:var(--surface-2);border-color:rgba(255,255,255,.16);color:var(--ink)}
+@media (max-width:560px){ .tf-bar input{flex:1 1 100%} .tf-bar select{flex:1 1 44%} .tf-count{margin:0} }

@@ -503,7 +503,8 @@ async function loadProject(id) {
     api('/rest/v1/notes?select=*,author:author_id(id,display_name,handle,kind),replies:note_replies(*,author:author_id(id,display_name,handle,kind))&project_id=eq.' + pid + '&order=created_at.asc&limit=120&note_replies.order=created_at.asc'),
     api('/rest/v1/mentions?select=*,actor:actor_id(id,display_name,handle,kind),target:target_id(id,display_name,handle,kind)&project_id=eq.' + pid + '&order=created_at.desc&limit=40').catch(() => [])
   ]);
-  S.items = items || []; S.tasks = tasks || [];
+  S.items = items || []; S.tasks = tasks || []; S.tasksAll = (tasks || []).slice();
+  if (typeof applyTaskFilters === 'function') applyTaskFilters(false);
   // the seat carries the address the mention email goes to; the profile only supplies a default
   S.members = (members || []).map(m => ({ ...m.profile, role: m.role, email: m.email || (m.profile && m.profile.email) || '', _server: !!m.email }));
   primeConfig();
@@ -1471,15 +1472,75 @@ function renderTimeline(host) {
   host.querySelectorAll('.tl-row').forEach(r => r.onclick = () => openTask(r.dataset.tid));
 }
 
+/* ---------- task filters: search, assignee, status, due ----------
+   S.tasks is what every view paints, so the filter narrows it once here and board, list, timeline
+   and calendar all follow without knowing about it. */
+const TF = { q: '', who: '', st: '', due: '' };
+window.TF = TF;
+
+function tfMatch(t) {
+  if (TF.q) {
+    const hay = ((t.title || '') + ' ' + (t.body || '')).toLowerCase();
+    if (!hay.includes(TF.q.toLowerCase())) return false;
+  }
+  if (TF.who) {
+    const id = (t.assignee && t.assignee.id) || t.assignee_id || '';
+    if (TF.who === 'none' ? !!id : id !== TF.who) return false;
+  }
+  if (TF.st) {
+    if (TF.st === 'open' ? !(t.status === 'open' || t.status === 'blocked' || t.status === 'in_progress') : t.status !== TF.st) return false;
+  }
+  if (TF.due) {
+    const d = t.due_at ? new Date(t.due_at) : null;
+    const now = new Date();
+    if (TF.due === 'none') { if (d) return false; }
+    else if (!d) return false;
+    else if (TF.due === 'late') { if (!(d < now && t.status !== 'done')) return false; }
+    else if (TF.due === 'today') { if (d.toDateString() !== now.toDateString()) return false; }
+    else if (TF.due === 'week') { const w = new Date(now.getTime() + 7 * 864e5); if (!(d >= now && d <= w)) return false; }
+  }
+  return true;
+}
+function applyTaskFilters(rerender) {
+  const all = S.tasksAll || S.tasks || [];
+  const active = TF.q || TF.who || TF.st || TF.due;
+  S.tasks = active ? all.filter(tfMatch) : all.slice();
+  if (rerender) { try { render(); } catch { } }
+}
+window.applyTaskFilters = applyTaskFilters;
+
 function renderTasksTab(v) {
   const wrap = el('div', 'pad');
   wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">المهام</h2><div class="muted">تاسكات المشروع — بشر ووكلاء على نفس الجدول.</div></div>' +
     '<div class="row"><div class="sortseg" id="tvSeg">' + (typeof VIEWS !== 'undefined' ? VIEWS : [['board', 'بورد'], ['list', 'ليست'], ['timeline', 'تايم لاين'], ['calendar', 'كالندر']]).map(([k, l]) =>
       '<button class="seg' + (TV.mode === k ? ' on' : '') + '" data-tv="' + k + '">' + (LANG === 'en' ? ({ board: 'Board', list: 'List', timeline: 'Timeline', calendar: 'Calendar' })[k] : l) + '</button>').join('') + '</div>' +
     '<button class="btn primary" data-go="task">+ تاسك</button></div></div>';
+  wrap.insertAdjacentHTML('beforeend', '<div class="tf-bar">' +
+    '<input class="tf-q" id="tfQ" placeholder="دور في المهام…" value="' + esc(TF.q) + '">' +
+    '<select id="tfWho"><option value="">كل المسؤولين</option><option value="none"' + (TF.who === 'none' ? ' selected' : '') + '>مش متكلّف</option>' +
+      mentionPeople(true).map(p => '<option value="' + esc(p.id) + '"' + (TF.who === p.id ? ' selected' : '') + '>' + esc(p.name) + '</option>').join('') + '</select>' +
+    '<select id="tfSt"><option value="">كل الحالات</option>' +
+      [['open', 'مفتوحة'], ['in_progress', 'شغال'], ['review', 'مراجعة'], ['done', 'خلصت'], ['blocked', 'متوقفة']].map(([k, l]) => '<option value="' + k + '"' + (TF.st === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
+    '<select id="tfDue"><option value="">كل الاستحقاقات</option>' +
+      [['late', 'متأخرة'], ['today', 'النهاردة'], ['week', 'خلال أسبوع'], ['none', 'من غير استحقاق']].map(([k, l]) => '<option value="' + k + '"' + (TF.due === k ? ' selected' : '') + '>' + l + '</option>').join('') + '</select>' +
+    '<span class="tf-count" id="tfCount"></span>' +
+    '<button class="btn ghost sm" id="tfClear"' + ((TF.q || TF.who || TF.st || TF.due) ? '' : ' hidden') + '>امسح الفلاتر</button></div>');
   const host = el('div');
   wrap.append(host); v.append(wrap);
+  const wireBar = () => {
+    const q = document.getElementById('tfQ');
+    if (!q || q._wired) return; q._wired = '1';
+    let deb = null;
+    q.oninput = () => { clearTimeout(deb); deb = setTimeout(() => { TF.q = q.value.trim(); applyTaskFilters(true); }, 220); };
+    const w = document.getElementById('tfWho'); if (w) w.onchange = () => { TF.who = w.value; applyTaskFilters(true); };
+    const st = document.getElementById('tfSt'); if (st) st.onchange = () => { TF.st = st.value; applyTaskFilters(true); };
+    const du = document.getElementById('tfDue'); if (du) du.onchange = () => { TF.due = du.value; applyTaskFilters(true); };
+    const cl = document.getElementById('tfClear'); if (cl) cl.onclick = () => { TF.q = TF.who = TF.st = TF.due = ''; applyTaskFilters(true); };
+  };
+  wireBar();
   const paint = () => {
+    const cnt = document.getElementById('tfCount');
+    if (cnt) cnt.textContent = (S.tasks || []).length + ' من ' + ((S.tasksAll || []).length) + ' مهمة';
     host.innerHTML = '';
     host.classList.toggle('board-wrap', TV.mode === 'board');
     if (TV.mode === 'board') return renderBoard(host);
