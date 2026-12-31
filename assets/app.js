@@ -126,7 +126,7 @@ async function loadProject(id) {
   S.items = items || []; S.tasks = tasks || [];
   S.members = (members || []).map(m => ({ ...m.profile, role: m.role }));
   S.agents = agents || [];
-  S.notes = notes || [];
+  { const seen = new Set(); S.notes = (notes || []).filter(n => (seen.has(n.id) ? false : seen.add(n.id))); }
   S.mentions = mentions || [];
   S.feed = buildFeed();
 }
@@ -515,18 +515,25 @@ function paintItem(id) {
   });
   const form = $('#noteForm');
   const nta = $('#noteText'); if (nta) attachMentions(nta);
+  let noteSaving = false;
   form.onsubmit = async (e) => {
-    e.preventDefault(); const body = nta.value.trim(); if (!body) return;
+    e.preventDefault();
+    if (noteSaving) return;
+    const body = nta.value.trim(); if (!body) return;
+    noteSaving = true; nta.value = ''; const sub = form.querySelector('button[type=submit]'); if (sub) sub.disabled = true;
     const row = await addNote(i.id, body);
     if (row) await saveMentions(nta, { kind: 'note', id: row.id, href: '#/p/' + (S.project ? S.project.slug : '') + '/canvas?i=' + i.id });
+    noteSaving = false;
     paintItem(i.id);
   };
   $('#noteText').onkeydown = e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') form.requestSubmit(); };
   b.querySelectorAll('.reply-form input').forEach(inp => attachMentions(inp));
   b.querySelectorAll('[data-reply]').forEach(btn => btn.onclick = async () => {
+    if (btn.disabled) return;
     const nid = btn.getAttribute('data-reply');
     const input = document.getElementById('reply-' + nid);
     const body = (input.value || '').trim(); if (!body) return;
+    btn.disabled = true; input.value = '';
     await addReply(nid, body);
     await saveMentions(input, { kind: 'reply', id: nid, href: '#/p/' + (S.project ? S.project.slug : '') + '/canvas?i=' + i.id });
     paintItem(i.id);
@@ -535,7 +542,8 @@ function paintItem(id) {
 
 function noteCard(n) {
   const a = n.author || {};
-  const replies = (n.replies || []).map(r => {
+  const seenR = new Set();
+  const replies = (n.replies || []).filter(r => (seenR.has(r.id) ? false : seenR.add(r.id))).map(r => {
     const ra = r.author || {};
     return '<div class="reply"><span class="avatar sm ' + (ra.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(ra.display_name)) + '</span>' +
       '<div><b>' + esc(ra.display_name || '؟') + '</b> <span class="muted">' + when(r.created_at) + '</span><div class="reply-b">' + esc(r.body) + '</div></div></div>';

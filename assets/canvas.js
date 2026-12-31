@@ -37,7 +37,8 @@ const CANVAS = {
   buildCards() {
     const out = [];
     const p = S.project;
-    const notes = S.notes.slice(0, 12);
+    const seen = new Set();
+    const notes = S.notes.filter(n => (seen.has(n.id) ? false : seen.add(n.id))).slice(0, 12);
     const colors = ['pink', 'lav', 'cream', 'white', 'mint'];
 
     // summary card for the review items
@@ -317,7 +318,10 @@ const CANVAS = {
   },
 
   composer(x, y) {
-    const box = el('div', 'card-abs white');
+    // only one composer at a time: a second click must not open a twin that
+    // can save the same text twice
+    this.layer.querySelectorAll('.composer-box').forEach(b => b.remove());
+    const box = el('div', 'card-abs white composer-box');
     if (x == null) box.classList.add('composer-fixed');
     else { box.style.left = x + 'px'; box.style.top = y + 'px'; }
     box.style.zIndex = 92;
@@ -327,9 +331,13 @@ const CANVAS = {
     const ta = box.querySelector('textarea');
     attachMentions(ta);
     ta.focus();
+    const saveBtn = box.querySelector('[data-save]');
+    let saving = false;
     box.querySelector('[data-cancel]').onclick = () => box.remove();
-    box.querySelector('[data-save]').onclick = async () => {
+    saveBtn.onclick = async () => {
+      if (saving) return;
       const body = ta.value.trim(); if (!body) return box.remove();
+      saving = true; saveBtn.disabled = true;
       box.remove();
       try {
         const rows = await api('/rest/v1/notes', { method: 'POST', headers: { prefer: 'return=representation' }, body: JSON.stringify([{ project_id: S.project.id, body, author_id: S.me.id, page: 'canvas', x, y }]) });
@@ -337,7 +345,7 @@ const CANVAS = {
         if (note) await saveMentions(ta, { kind: 'note', id: note.id, href: '#/p/' + S.project.slug + '/canvas?n=' + note.id });
         await refreshProject();
         toast('اتحفظ النوت');
-      } catch (err) { toast('مش اتحفظ: ' + err.message); }
+      } catch (err) { saving = false; toast('مش اتحفظ: ' + err.message); }
     };
     this.setTool('cursor');
   },
