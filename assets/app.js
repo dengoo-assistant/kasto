@@ -2275,6 +2275,39 @@ function renderSettings(v) {
       (link ? '<pre>' + esc(link) + '</pre><div class="actions" style="justify-content:flex-start"><button class="btn sm" id="shareCopy">' + T('share_copy') + '</button><button class="btn ghost sm" id="shareNew">' + T('share_new') + '</button><button class="btn ghost sm danger" id="shareOff">' + T('share_off') + '</button></div>'
         : '<div class="actions" style="justify-content:flex-start"><button class="btn primary sm" id="shareOn">' + T('share_on') + '</button></div>');
     wrap.append(sh);
+    // a board is worth copying: same shape, same items, same tasks, a fresh project
+    const dup = el('div', 'card'); dup.style.marginTop = '14px';
+    dup.innerHTML = '<div class="spread" style="margin-bottom:8px"><div><b style="font-size:14px">نسخ البورد</b>' +
+      '<div class="muted" style="font-size:12.5px">نسخة جديدة من المشروع: البنود والحقول والمهام. من غير المسؤولين والتعليقات.</div></div>' +
+      '<button class="btn sm" id="dupBtn">انسخ</button></div>';
+    wrap.append(dup);
+    const strip = (row) => {
+      const out = {};
+      Object.keys(row).forEach(k => { if (!['id', 'created_at', 'updated_at', 'project_id'].includes(k)) out[k] = row[k]; });
+      return out;
+    };
+    $('#dupBtn').onclick = async () => {
+      const b = $('#dupBtn'); b.disabled = true; const was = b.textContent; b.textContent = 'بينسخ…';
+      try {
+        const name = (S.project.name || 'مشروع') + ' (نسخة)';
+        const slug = ((S.project.slug || 'board') + '-copy-' + Date.now().toString(36)).slice(0, 40);
+        const proj = await api('/rest/v1/rpc/create_project', { method: 'POST', body: JSON.stringify({ p_name: name, p_slug: slug, p_brief: S.project.brief || null }) });
+        if (S.project.fields) await api('/rest/v1/projects?id=eq.' + proj.id, { method: 'PATCH', body: JSON.stringify({ fields: S.project.fields }) });
+        const items = await api('/rest/v1/items?select=*&project_id=eq.' + S.project.id);
+        if (items.length) {
+          const rows = items.map(i => Object.assign(strip(i), { project_id: proj.id, key: (proj.slug || slug) + '-' + i.num }));
+          await api('/rest/v1/items', { method: 'POST', body: JSON.stringify(rows) });
+        }
+        const tasks = await api('/rest/v1/tasks?select=*&project_id=eq.' + S.project.id);
+        if (tasks.length) {
+          const rows = tasks.map(t => { const r = strip(t); delete r.assignee_id; delete r.parent_id; return Object.assign(r, { project_id: proj.id, created_by: S.me ? S.me.id : null }); });
+          await api('/rest/v1/tasks', { method: 'POST', body: JSON.stringify(rows) });
+        }
+        toast('اتنسخ البورد: ' + items.length + ' بند و' + tasks.length + ' مهمة');
+        await loadProjects();
+        location.hash = '#/p/' + (proj.slug || slug);
+      } catch (e) { toast('النسخ فشل: ' + e.message); b.disabled = false; b.textContent = was; }
+    };
     const setTok = async (t) => {
       await api('/rest/v1/projects?id=eq.' + S.project.id, { method: 'PATCH', body: JSON.stringify({ share_token: t }) });
       S.project.share_token = t; render();
