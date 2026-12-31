@@ -892,6 +892,7 @@ const CANVAS = {
 function icon(name) {
   const p = {
     layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+    activity: '<path d="M3 12h4l3-7 4 14 3-7h4"/>',
     check: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 12l3 3 7-7"/>'
   }[name] || '';
   return '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>';

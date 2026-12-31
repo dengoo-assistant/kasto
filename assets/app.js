@@ -691,7 +691,8 @@ function ensureLiveFab() {
   const old = document.querySelector('.sheet-fab');
   if (!panel) { if (old) old.remove(); return; }
   if (old) return;
-  const fab = el('button', 'sheet-fab', '<span class="fab-dot"></span><span class="fab-lbl">النشاط المباشر</span>');
+  const fab = el('button', 'sheet-fab',
+    '<span class="fab-ic">' + icon('activity') + '</span><span class="fab-lbl">النشاط المباشر</span><span class="fab-dot"></span>');
   fab.setAttribute('aria-label', 'النشاط المباشر');
   fab.onclick = () => {
     const open = panel.classList.toggle('open');
@@ -723,6 +724,22 @@ function paintLiveList(list) {
   }).join('');
 }
 
+/* one wording for a due date, used by every list in the app */
+function dueLabel(iso, status) {
+  if (!iso) return '—';
+  const d = new Date(iso); if (isNaN(d)) return '—';
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const day = new Date(d); day.setHours(0, 0, 0, 0);
+  const diff = Math.round((day - today) / 86400000);
+  const ar = (n) => String(n).replace(/[0-9]/g, x => '٠١٢٣٤٥٦٧٨٩'[+x]);
+  const done = status === 'done' || status === 'canceled';
+  if (diff === 0) return done ? 'النهاردة' : 'النهاردة';
+  if (diff === 1) return 'بكرة';
+  if (diff === -1) return done ? 'امبارح' : 'متأخر يوم';
+  if (diff < -1) return done ? 'قبل ' + ar(-diff) + ' أيام' : 'متأخر ' + ar(-diff) + ' أيام';
+  if (diff <= 7) return 'بعد ' + ar(diff) + ' أيام';
+  return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
+}
 function when(iso) {
   if (!iso) return '';
   const diff = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -1050,7 +1067,8 @@ function renderTimeline(host) {
 function renderTasksTab(v) {
   const wrap = el('div', 'pad');
   wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">المهام</h2><div class="muted">تاسكات المشروع — بشر ووكلاء على نفس الجدول.</div></div>' +
-    '<div class="row"><div class="sortseg" id="tvSeg"><button class="seg' + (TV.mode === 'list' ? ' on' : '') + '" data-tv="list">قايمة</button><button class="seg' + (TV.mode === 'board' ? ' on' : '') + '" data-tv="board">كانبان</button><button class="seg' + (TV.mode === 'timeline' ? ' on' : '') + '" data-tv="timeline">' + (LANG === 'en' ? 'Timeline' : 'تايم لاين') + '</button></div>' +
+    '<div class="row"><div class="sortseg" id="tvSeg">' + (typeof VIEWS !== 'undefined' ? VIEWS : [['board', 'بورد'], ['list', 'ليست'], ['timeline', 'تايم لاين'], ['calendar', 'كالندر']]).map(([k, l]) =>
+      '<button class="seg' + (TV.mode === k ? ' on' : '') + '" data-tv="' + k + '">' + (LANG === 'en' ? ({ board: 'Board', list: 'List', timeline: 'Timeline', calendar: 'Calendar' })[k] : l) + '</button>').join('') + '</div>' +
     '<button class="btn primary" data-go="task">+ تاسك</button></div></div>';
   const host = el('div');
   wrap.append(host); v.append(wrap);
@@ -1058,6 +1076,7 @@ function renderTasksTab(v) {
     host.innerHTML = '';
     host.classList.toggle('board-wrap', TV.mode === 'board');
     if (TV.mode === 'board') return renderBoard(host);
+    if (TV.mode === 'calendar' && typeof renderAltView === 'function') { host.append(renderAltView('calendar')); return; }
     if (TV.mode === 'timeline') return renderTimeline(host);
     const list = el('div', 'list');
     if (!S.tasks.length) list.innerHTML = '<div class="empty"><h3>مفيش تاسكات</h3><p>اعمل أول تاسك وكلّفه لبشري أو لوكيل.</p></div>';
@@ -1897,6 +1916,13 @@ function openItems(sel) {
 
 function closeSlide() { $('#slide').classList.remove('open'); ITEMS.sel = null; setMyAct(null); }
 
+function activeFilters() {
+  let n = 0;
+  ['status', 'sev', 'area', 'kind', 'tag'].forEach(k => { if (ITEMS[k]) n++; });
+  if (ITEMS.deliver) n++;
+  return n;
+}
+
 function paintItemsList(root) {
   ITEMS.root = root || null;
   const b = $(root || '#slideB');
@@ -1934,18 +1960,23 @@ function paintItemsList(root) {
       '<span class="sb-k">' + (LANG === 'en' ? 'Total' : 'الإجمالي') + '</span><b>' + total + '</b><span class="sb-k">' + (LANG === 'en' ? 'Open' : 'مفتوح') + '</span><b>' + open + '</b>' +
       '<span class="sb-k">' + (LANG === 'en' ? 'Fixed' : 'اتحل') + '</span><b class="ok">' + fixed + '</b><span class="sb-k">' + (LANG === 'en' ? 'High severity' : 'خطورة عالية') + '</span><b class="bad">' + hot + '</b>' +
     '</div><div class="sb-prog"><i style="width:' + pct + '%"></i></div><div class="sb-pct">' + pct + '% ' + (LANG === 'en' ? 'done' : 'خلص') + '</div></div>' +
-    '<div class="filters"><input id="iq" placeholder="' + (LANG === 'en' ? 'Search items…' : 'دوّر في البنود…') + '" value="' + esc(ITEMS.q) + '">' +
-      '<select id="ist"><option value="">' + (LANG === 'en' ? 'All statuses' : 'كل الحالات') + '</option>' + ['جديد', 'اتحلت', 'إعادة اختبار'].map(x => '<option value="' + x + '"' + (ITEMS.status === x ? ' selected' : '') + '>' + enumLabel(x) + '</option>').join('') + '</select>' +
+    '<div class="fbar"><input id="iq" placeholder="' + (LANG === 'en' ? 'Search items…' : 'دوّر في البنود…') + '" value="' + esc(ITEMS.q) + '">' +
+      '<button class="ifbtn' + (activeFilters() ? ' on' : '') + '" id="ifBtn" type="button">' +
+        '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>' +
+        (LANG === 'en' ? 'Filter' : 'فلتر') + (activeFilters() ? '<i class="ifcount">' + activeFilters() + '</i>' : '') + '</button>' +
+      (root ? '<div class="sortseg vseg">' + [['table', LANG === 'en' ? 'Table' : 'جدول'], ['list', LANG === 'en' ? 'Cards' : 'كروت']].map(([k, l]) =>
+        '<button class="seg' + (ITEMS.view === k ? ' on' : '') + '" data-iv="' + k + '">' + l + '</button>').join('') + '</div>' : '') + '</div>' +
+    '<div class="isheet" id="iSheet"><div class="isheet-h"><b>' + (LANG === 'en' ? 'Filters' : 'الفلاتر') + '</b>' +
+      '<button class="isheet-x" id="iSheetX" type="button" aria-label="اقفل">×</button></div>' +
+      '<div class="filters"><select id="ist"><option value="">' + (LANG === 'en' ? 'All statuses' : 'كل الحالات') + '</option>' + ['جديد', 'اتحلت', 'إعادة اختبار'].map(x => '<option value="' + x + '"' + (ITEMS.status === x ? ' selected' : '') + '>' + enumLabel(x) + '</option>').join('') + '</select>' +
       '<select id="isv"><option value="">' + (LANG === 'en' ? 'All severities' : 'كل الخطورة') + '</option>' + ['عالي', 'متوسط', 'منخفض'].map(x => '<option value="' + x + '"' + (ITEMS.sev === x ? ' selected' : '') + '>' + enumLabel(x) + '</option>').join('') + '</select></div>' +
     '<div class="chips">' + chip('area', '', LANG === 'en' ? 'All areas' : 'كل الأماكن') + chip('area', 'site', LANG === 'en' ? 'Site' : 'الموقع') + chip('area', 'dash', LANG === 'en' ? 'Dashboard' : 'الداشبورد') +
       chip('kind', '', LANG === 'en' ? 'All kinds' : 'كل الأنواع') + KINDS.map(k => chip('kind', k, enumLabel(k))).join('') +
       '<button class="fchip' + (ITEMS.deliver ? ' on' : '') + '" data-f="deliver" data-v="1">' + (LANG === 'en' ? 'To deliver' : 'للتسليم') + '</button>' +
       [...new Set(S.items.flatMap(x => x.tags || []))].slice(0, 8).map(t => chip('tag', t, '#' + t)).join('') +
       '<button class="fchip clear" data-clear="1">' + (LANG === 'en' ? 'Clear filters' : 'مسح الفلاتر') + '</button></div>' +
-    (root ? '<div class="sortseg" style="margin-bottom:10px">' +
-      [['table', LANG === 'en' ? 'Table' : 'جدول'], ['list', LANG === 'en' ? 'Cards' : 'كروت']].map(([k, l]) => '<button class="seg' + (ITEMS.view === k ? ' on' : '') + '" data-iv="' + k + '">' + l + '</button>').join('') + '</div>' : '') +
-    '<div class="sortseg">' + [['manual', LANG === 'en' ? 'Manual' : 'يدوي'], ['num', LANG === 'en' ? 'Order' : 'الترتيب'], ['sev', LANG === 'en' ? 'Severity' : 'الخطورة'], ['status', LANG === 'en' ? 'Status' : 'الحالة']].map(([k, l]) =>
-      '<button class="seg' + (ITEMS.sort === k ? ' on' : '') + '" data-sort="' + k + '">' + l + '</button>').join('') + '</div>' +
+    '<div class="sortseg" id="sortSeg">' + [['manual', LANG === 'en' ? 'Manual' : 'يدوي'], ['num', LANG === 'en' ? 'Order' : 'الترتيب'], ['sev', LANG === 'en' ? 'Severity' : 'الخطورة'], ['status', LANG === 'en' ? 'Status' : 'الحالة']].map(([k, l]) =>
+      '<button class="seg' + (ITEMS.sort === k ? ' on' : '') + '" data-sort="' + k + '">' + l + '</button>').join('') + '</div></div>' +
     '<div class="muted" style="font-size:12px;margin-bottom:8px">' + rows.length + (LANG === 'en' ? ' items shown' : ' بند معروض') + '</div><div id="itemList"></div>';
 
   const list = b.querySelector('#itemList');
@@ -1981,6 +2012,19 @@ function paintItemsList(root) {
     if (k === 'deliver') ITEMS.deliver = !ITEMS.deliver; else ITEMS[k] = (ITEMS[k] === v ? '' : v);
     paintItemsList(root);
   });
+  const sheet = b.querySelector('#iSheet');
+  const openSheet = (on) => {
+    if (!sheet) return;
+    sheet.classList.toggle('open', on);
+    let bd = document.querySelector('.isheet-bd');
+    if (on) {
+      if (!bd) { bd = el('div', 'isheet-bd'); document.body.append(bd); bd.onclick = () => openSheet(false); }
+    } else if (bd) { bd.remove(); }
+  };
+  const ifBtn = b.querySelector('#ifBtn');
+  if (ifBtn) ifBtn.onclick = () => openSheet(!sheet.classList.contains('open'));
+  const ifX = b.querySelector('#iSheetX');
+  if (ifX) ifX.onclick = () => openSheet(false);
   b.querySelectorAll('[data-sort]').forEach(btn => btn.onclick = () => { ITEMS.sort = btn.dataset.sort; paintItemsList(root); });
   b.querySelectorAll('[data-iv]').forEach(btn => btn.onclick = () => { ITEMS.view = btn.dataset.iv; paintItemsList(root); });
   const cl = b.querySelector('[data-clear]');

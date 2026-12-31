@@ -49,7 +49,7 @@ function renderAltView(mode) {
     host.append(head);
     tasks.forEach(t => {
       const r = el('div', 'lv-row');
-      const due = t.due_at ? when(t.due_at) : '—';
+      const due = dueLabel(t.due_at, t.status);
       const late = t.due_at && t.status !== 'done' && new Date(t.due_at) < new Date();
       r.innerHTML = '<span class="lv-t">' + esc(t.title) + '</span>' +
         '<span class="lv-a">' + (t.assignee ? '<span class="avatar xs ' + (t.assignee.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(t.assignee.display_name)) + '</span>' + esc(t.assignee.display_name) : '<span class="muted">مش متكلّف</span>') + '</span>' +
@@ -68,17 +68,21 @@ function renderAltView(mode) {
     const span = Math.max(86400000, max - min);
     const days = Math.ceil(span / 86400000) + 1;
     const lanes = el('div', 'tl');
-    lanes.innerHTML = '<div class="tl-axis">' + Array.from({ length: Math.min(days, 30) }, (_, i) => {
-      const d = new Date(min + i * 86400000);
+    const ticks = Math.min(days, 14);
+    // the axis reads right to left: the oldest day sits at the inline start, the newest at the end
+    lanes.innerHTML = '<div class="tl-axis">' + Array.from({ length: ticks }, (_, i) => {
+      const d = new Date(min + Math.round((i * span) / Math.max(1, ticks - 1)));
       return '<span>' + d.getDate() + '/' + (d.getMonth() + 1) + '</span>';
     }).join('') + '</div>';
     const body = el('div', 'tl-body');
     dated.forEach(t => {
       const at = new Date(t.due_at || t.created_at).getTime();
-      const pct = Math.max(0, Math.min(96, ((at - min) / span) * 100));
-      const row = el('div', 'tl-row');
+      const pct = Math.max(0, Math.min(100, ((at - min) / span) * 100));
+      const late = t.due_at && t.status !== 'done' && at < Date.now();
+      const row = el('div', 'tl-row' + (late ? ' late' : ''));
       row.innerHTML = '<span class="tl-lb" title="' + esc(t.title) + '">' + esc(t.title) + '</span>' +
-        '<span class="tl-track"><span class="tl-bar st-' + esc(t.status) + '" style="inset-inline-start:' + pct + '%"></span></span>';
+        '<span class="tl-track"><span class="tl-bar st-' + esc(t.status) + '" style="inset-inline-start:calc(' + pct.toFixed(2) + '% - 28px)"></span></span>' +
+        '<span class="tl-when">' + esc(dueLabel(t.due_at || t.created_at, t.status)) + '</span>';
       body.append(row);
     });
     lanes.append(body);
