@@ -59,12 +59,15 @@ async function authenticate(req: Request): Promise<Ctx | null> {
   };
 }
 
-function taskBrief(t: any, project: any, item: any) {
+const PRIORITY_LABEL: Record<number, string> = { 1: "high", 2: "normal", 3: "low" };
+
+function taskBrief(t: any, project: any, item: any, deliveryId?: string | null) {
   const lines = [
     `# ${t.title}`,
     ``,
-    `Project: ${project?.name ?? "—"}    Priority: ${t.priority}    Status: ${t.status}`,
+    `Project: ${project?.name ?? "—"}    Priority: ${t.priority} (${PRIORITY_LABEL[t.priority] ?? "normal"})    Status: ${t.status}`,
     t.due_at ? `Due: ${t.due_at}` : "",
+    deliveryId ? `Delivery: ${deliveryId}` : "",
     ``,
     t.body ? `${t.body}\n` : "",
     item
@@ -85,7 +88,9 @@ function taskBrief(t: any, project: any, item: any) {
     `## How to answer`,
     `- Comment:  POST /agent-api/tasks/${t.id}/comment  {"body":"..."}`,
     `- Status:   POST /agent-api/tasks/${t.id}/status   {"status":"in_progress|blocked|review|done","note":"..."}`,
-    `- Ack:      POST /agent-api/ack {"delivery_id":<id>}`,
+    deliveryId
+      ? `- Ack:      POST /agent-api/ack {"delivery_id":${Number(deliveryId) || 0}}`
+      : `- Ack:      POST /agent-api/ack {"delivery_id":<delivery id from the JSON inbox>}`,
     ``,
     `Every call needs the header: Authorization: Bearer <your key>`,
   ];
@@ -133,7 +138,7 @@ async function handle(req: Request) {
     }
     if (format === "md") {
       if (!rows.length) return md("_No pending assignments._");
-      return md(rows.map((r: any) => taskBrief(r.tasks, r.tasks?.projects, r.tasks?.items)).join("\n\n---\n\n"));
+      return md(rows.map((r: any) => taskBrief(r.tasks, r.tasks?.projects, r.tasks?.items, r.id)).join("\n\n---\n\n"));
     }
     return json({ count: rows.length, deliveries: rows });
   }
@@ -164,7 +169,7 @@ async function handle(req: Request) {
     if (!task || !ctx.projectIds.includes(task.project_id)) return json({ error: "not found" }, 404);
 
     if (parts.length === 2 && req.method === "GET") {
-      if (format === "md") return md(taskBrief(task, (task as any).projects, (task as any).items));
+      if (format === "md") return md(taskBrief(task, (task as any).projects, (task as any).items, null));
       return json({ task });
     }
 
