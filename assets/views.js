@@ -214,14 +214,23 @@ function renderAltView(mode) {
       return '<span>' + d.getDate() + '/' + (d.getMonth() + 1) + '</span>';
     }).join('') + '</div>';
     const body = el('div', 'tl-body');
+    const pctOf = (ms) => Math.max(0, Math.min(100, ((ms - min) / span) * 100));
     dated.forEach(t => {
-      const at = new Date(t.due_at || t.created_at).getTime();
-      const pct = Math.max(0, Math.min(100, ((at - min) / span) * 100));
-      const late = t.due_at && t.status !== 'done' && at < Date.now();
+      const dueMs = new Date(t.due_at || t.created_at).getTime();
+      const duePct = pctOf(dueMs);
+      const late = t.due_at && t.status !== 'done' && dueMs < Date.now();
+      /* a start date turns the marker into a real span. a start after the due date is not a
+         span, it is a mistake: the bar falls back to a marker instead of drawing backwards. */
+      const startMs = t.start_at ? new Date(t.start_at).getTime() : null;
+      const hasSpan = startMs != null && !isNaN(startMs) && startMs <= dueMs;
+      const startPct = hasSpan ? pctOf(startMs) : duePct;
       const row = el('div', 'tl-row' + (late ? ' late' : ''));
       row.dataset.tid = t.id;
+      const barStyle = hasSpan
+        ? 'inset-inline-start:' + startPct.toFixed(2) + '%;inset-inline-end:' + (100 - duePct).toFixed(2) + '%'
+        : 'inset-inline-start:clamp(0px,calc(' + duePct.toFixed(2) + '% - 28px),calc(100% - 58px))';
       row.innerHTML = '<span class="tl-lb" title="' + esc(t.title) + '">' + esc(t.title) + '</span>' +
-        '<span class="tl-track"><span class="tl-bar st-' + esc(t.status) + '" data-pct="' + pct.toFixed(4) + '" style="inset-inline-start:clamp(0px,calc(' + pct.toFixed(2) + '% - 28px),calc(100% - 58px))"></span></span>' +
+        '<span class="tl-track"><span class="tl-bar st-' + esc(t.status) + (hasSpan ? ' span' : '') + '" data-pct="' + duePct.toFixed(4) + '" data-span="' + (hasSpan ? '1' : '') + '" style="' + barStyle + '"></span></span>' +
         '<span class="tl-when">' + esc(dueLabel(t.due_at || t.created_at, t.status)) + '</span>';
       body.append(row);
     });
@@ -344,15 +353,16 @@ let TL_DRAG = null;
 let TL_WIRED = false;
 
 function wireTimelineDrag(body, min, span) {
-  /* where the finger is on the track decides the day: the axis runs right to left, so the
-     leftmost point is the newest date. No arithmetic on the bar's own offset, which drifts
-     once the bar is clamped inside the track. */
+  /* dragging a marker moves the due date. dragging a span by its middle moves both dates and
+     keeps the length; dragging it by an edge changes that edge only. The pointer position on
+     the track decides the day, so the result does not depend on where inside the bar you grabbed. */
+  const dayMs = 86400000;
   const pctAt = (track, clientX) => {
     const r = track.getBoundingClientRect();
     if (!r.width) return null;
-    const rel = (clientX - r.left) / r.width;
-    return Math.max(0, Math.min(100, (1 - rel) * 100));
+    return Math.max(0, Math.min(100, (1 - (clientX - r.left) / r.width) * 100));
   };
+  const dayOf = (pct) => Math.round((min + (pct / 100) * span) / dayMs) * dayMs;
   body.querySelectorAll('.tl-bar').forEach(bar => {
     bar.style.cursor = 'grab';
     bar.addEventListener('pointerdown', ev => {
@@ -361,44 +371,58 @@ function wireTimelineDrag(body, min, span) {
       const track = bar.parentElement;
       if (!t || !track) return;
       ev.preventDefault();
-      TL_DRAG = { t, bar, row, track, moved: false, min, span, preview: null };
+      const isSpan = bar.dataset.span === '1';
+      const r = bar.getBoundingClientRect();
+      const edge = isSpan && Math.abs(ev.clientX - r.left) <= 10 ? 'start'
+        : isSpan && Math.abs(ev.clientX - r.right) <= 10 ? 'end' : (isSpan ? 'move' : 'due');
+      TL_DRAG = { t, bar, track, mode: edge, moved: false, preview: null };
       try { bar.setPointerCapture(ev.pointerId); } catch { }
       bar.classList.add('dragging');
     });
   });
   if (TL_WIRED) return;
   TL_WIRED = true;
-  const dayMs = 86400000;
   document.addEventListener('pointermove', ev => {
     if (!TL_DRAG) return;
     const d = TL_DRAG;
-    if (!d.moved) d.moved = true;
+    d.moved = true;
     const pct = pctAt(d.track, ev.clientX);
     if (pct == null) return;
     d.preview = pct;
-    d.bar.style.insetInlineStart = 'clamp(0px,calc(' + pct.toFixed(2) + '% - 28px),calc(100% - 58px))';
   });
   document.addEventListener('pointerup', async ev => {
     const d = TL_DRAG; TL_DRAG = null;
     if (!d) return;
     d.bar.classList.remove('dragging');
     if (!d.moved || d.preview == null) return;
-    const at = d.min + (d.preview / 100) * d.span;
-    const day = Math.round(at / dayMs) * dayMs;
-    const prev = d.t.due_at;
-    const oldT = new Date(prev || Date.now());
-    const next = new Date(day);
-    next.setHours(oldT.getHours(), oldT.getMinutes(), 0, 0);
-    if (prev && next.toDateString() === oldT.toDateString()) return;
-    d.t.due_at = next.toISOString();
+    const t = d.t;
+    const day = new Date(dayOf(d.preview));
+    const prev = { start_at: t.start_at, due_at: t.due_at };
+    const patch = {};
+    const base = t.due_at ? new Date(t.due_at) : new Date();
+    day.setHours(base.getHours(), base.getMinutes(), 0, 0);
+    if (d.mode === 'start') {
+      if (t.due_at && day > new Date(t.due_at)) return toast('البداية بعد الاستحقاق — مش هينفع');
+      patch.start_at = day.toISOString();
+    } else if (d.mode === 'end') {
+      if (t.start_at && day < new Date(t.start_at)) return toast('الاستحقاق قبل البداية — مش هينفع');
+      patch.due_at = day.toISOString();
+    } else if (d.mode === 'move' && t.start_at && t.due_at) {
+      const len = new Date(t.due_at) - new Date(t.start_at);
+      patch.start_at = day.toISOString();
+      patch.due_at = new Date(day.getTime() + len).toISOString();
+    } else {
+      patch.due_at = day.toISOString();
+    }
+    Object.assign(t, patch);
     if (window.__repaintTasks) window.__repaintTasks();
     try {
-      await apiWrite('/rest/v1/tasks?id=eq.' + encodeURIComponent(d.t.id), { method: 'PATCH', body: JSON.stringify({ due_at: d.t.due_at }) });
-      toast('اتنقلت لـ ' + next.toLocaleDateString('ar-EG', { day: 'numeric', month: 'long' }));
+      await apiWrite('/rest/v1/tasks?id=eq.' + encodeURIComponent(t.id), { method: 'PATCH', body: JSON.stringify(patch) });
+      toast('اتحفظ');
     } catch (e) {
-      d.t.due_at = prev;
+      Object.assign(t, prev);
       if (window.__repaintTasks) window.__repaintTasks();
-      toast('مقدرتش أنقلها: ' + e.message);
+      toast('مقدرتش أحفظ: ' + e.message);
     }
   });
 }

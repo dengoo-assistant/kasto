@@ -1739,3 +1739,15 @@ html[data-theme="dark"] .mp-h{color:#8E8BA3}
 /* timeline drag: the bar lifts while it is held, and the axis reads as the target */
 .tl-bar.dragging{cursor:grabbing;box-shadow:0 10px 20px rgba(16,14,26,.25);filter:saturate(1.15)}
 .tl-bar{touch-action:none}
+
+/* task dates: start and due sit together, both optional */
+.td-dates{display:flex;gap:14px;flex-wrap:wrap;margin:2px 0 12px}
+.td-dates label{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted,#6b6480)}
+.td-dates input{font:inherit;padding:6px 10px;border-radius:10px;border:1px solid var(--line,rgba(16,14,26,.12));background:var(--surface,#fff);color:inherit}
+
+/* a span bar reads as a duration: rounded ends, a grip line at each edge */
+.tl-bar.span{border-radius:999px;min-width:14px;border-inline-start:2px solid rgba(255,255,255,.75);border-inline-end:2px solid rgba(255,255,255,.75)}
+.tl-bar.span::before,.tl-bar.span::after{content:'';position:absolute;top:50%;transform:translateY(-50%);width:2px;height:9px;border-radius:2px;background:rgba(255,255,255,.85)}
+.tl-bar.span::before{inset-inline-start:4px}
+.tl-bar.span::after{inset-inline-end:4px}
+.tl-bar.span{position:relative}

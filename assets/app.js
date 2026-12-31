@@ -426,7 +426,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '251';
+const APP_V = '252';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -1374,6 +1374,12 @@ async function openTask(id) {
       (t.due_at ? '<span class="badge">' + (LANG === 'en' ? 'Due ' : 'تسليم ') + new Date(t.due_at).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-EG') + '</span>' : '') +
       (t.recurrence ? '<span class="badge info">' + (LANG === 'en' ? 'Repeats · ' : 'متكرر · ') + esc(recursLabel(t.recurrence)) + '</span>' : '') +
     '</div>' +
+    /* a task can carry a start as well as a due date: with both it is a real span on the
+       timeline, with only a due date it stays a marker. Both are optional. */
+    '<div class="td-dates"><label>' + (LANG === 'en' ? 'Starts' : 'البداية') +
+      '<input type="date" id="tdStart" value="' + esc((t.start_at || '').slice(0, 10)) + '"></label>' +
+      '<label>' + (LANG === 'en' ? 'Due' : 'الاستحقاق') +
+      '<input type="date" id="tdDue" value="' + esc((t.due_at || '').slice(0, 10)) + '"></label></div>' +
     (t.body ? '<p class="td-body">' + esc(t.body) + '</p>' : '') +
     '<div class="td-status">' + [['open', 'جديد'], ['in_progress', 'شغال'], ['review', 'مراجعة'], ['done', 'خلص'], ['blocked', 'متوقف']].map(([k, l]) =>
       '<button class="seg' + (t.status === k ? ' on' : '') + '" data-tst="' + k + '">' + l + '</button>').join('') + '</div>' +
@@ -1396,6 +1402,33 @@ async function openTask(id) {
   const hHost = document.getElementById('tdHistory');
   if (hHost) hHost.dataset.taskId = id;
   $('#tdClose').onclick = closeModal;
+  const wireDate = (sel, field) => {
+    const inp = $(sel); if (!inp) return;
+    inp.onchange = async () => {
+      const v = inp.value;
+      const iso = v ? new Date(v + 'T09:00:00').toISOString() : null;
+      const start = field === 'start_at' ? iso : t.start_at;
+      const due = field === 'due_at' ? iso : t.due_at;
+      if (start && due && new Date(start) > new Date(due)) {
+        toast('البداية بعد الاستحقاق — مش هينفع');
+        inp.value = (t[field] || '').slice(0, 10);
+        return;
+      }
+      const prev = t[field];
+      t[field] = iso;
+      try {
+        await apiWrite('/rest/v1/tasks?id=eq.' + encodeURIComponent(t.id), { method: 'PATCH', body: JSON.stringify({ [field]: iso }) });
+        toast(field === 'start_at' ? 'اتحفظت البداية' : 'اتحفظ الاستحقاق');
+        if (window.__repaintTasks) window.__repaintTasks();
+      } catch (e) {
+        t[field] = prev;
+        inp.value = (prev || '').slice(0, 10);
+        toast('مش اتحفظ: ' + e.message);
+      }
+    };
+  };
+  wireDate('#tdStart', 'start_at');
+  wireDate('#tdDue', 'due_at');
   const trashBtn = document.getElementById('tdTrash');
   if (trashBtn) trashBtn.onclick = () => trashTask(t);
   const ta = $('#tdText'); attachMentions(ta);
