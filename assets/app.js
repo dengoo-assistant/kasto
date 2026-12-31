@@ -498,13 +498,14 @@ async function loadProject(id) {
   const [items, tasks, members, agents, notes, mentions] = await Promise.all([
     api('/rest/v1/items?select=*&project_id=eq.' + pid + '&order=key.asc&limit=400'),
     api('/rest/v1/tasks?select=*,assignee:assignee_id(id,display_name,handle,kind)&project_id=eq.' + pid + '&order=created_at.desc&limit=100'),
-    api('/rest/v1/project_members?select=role,profile:profile_id(id,display_name,handle,kind,email)&project_id=eq.' + pid),
+    api('/rest/v1/project_members?select=role,email,profile:profile_id(id,display_name,handle,kind,email)&project_id=eq.' + pid),
     api('/rest/v1/profiles?select=id,display_name,handle,kind,email&kind=eq.agent&order=created_at.desc'),
     api('/rest/v1/notes?select=*,author:author_id(id,display_name,handle,kind),replies:note_replies(*,author:author_id(id,display_name,handle,kind))&project_id=eq.' + pid + '&order=created_at.asc&limit=120&note_replies.order=created_at.asc'),
     api('/rest/v1/mentions?select=*,actor:actor_id(id,display_name,handle,kind),target:target_id(id,display_name,handle,kind)&project_id=eq.' + pid + '&order=created_at.desc&limit=40').catch(() => [])
   ]);
   S.items = items || []; S.tasks = tasks || [];
-  S.members = (members || []).map(m => ({ ...m.profile, role: m.role }));
+  // the seat carries the address the mention email goes to; the profile only supplies a default
+  S.members = (members || []).map(m => ({ ...m.profile, role: m.role, email: m.email || (m.profile && m.profile.email) || '', _server: !!m.email }));
   S.agents = agents || [];
   { const seen = new Set(); S.notes = (notes || []).filter(n => (seen.has(n.id) ? false : seen.add(n.id))); }
   S.mentions = mentions || [];
