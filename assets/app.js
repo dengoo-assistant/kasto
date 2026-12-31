@@ -1052,15 +1052,35 @@ function repaintSubChips() {
    two to four lines. If the ask was an action ("قسمها", "غيّر الحالة", "كلّفها لـ…") it performs the
    action and says so, instead of only describing it. */
 function parseAgentOut(text) {
-  let t = String(text || '').trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
-  const i = t.indexOf('{'), j = t.lastIndexOf('}');
-  if (i >= 0 && j > i) {
+  // a model can wrap the answer in prose, or send two objects back to back: walk every balanced
+  // {…} block and take the first one that is real JSON. Never show the raw braces to a person.
+  const raw = String(text || '').trim().replace(/```(?:json)?/gi, '```').replace(/```/g, '');
+  const blocks = [];
+  for (let i = 0; i < raw.length; i++) {
+    if (raw[i] !== '{') continue;
+    let depth = 0;
+    for (let j = i; j < raw.length; j++) {
+      if (raw[j] === '{') depth++;
+      else if (raw[j] === '}') { depth--; if (depth === 0) { blocks.push(raw.slice(i, j + 1)); i = j; break; } }
+    }
+  }
+  let reply = '', action = null;
+  for (const b of blocks) {
     try {
-      const o = JSON.parse(t.slice(i, j + 1));
-      if (o && (o.reply || o.action)) return { reply: String(o.reply || '').trim(), action: o.action || null };
+      const o = JSON.parse(b);
+      if (o && typeof o === 'object' && (o.reply || o.action)) {
+        if (!reply && o.reply) reply = String(o.reply).trim();
+        if (!action && o.action) action = o.action;
+      }
     } catch { }
   }
-  return { reply: t, action: null };
+  if (!reply) {
+    // nothing usable in the JSON: keep the prose and drop the braces
+    let t = raw;
+    blocks.forEach(b => { t = t.replace(b, ' '); });
+    reply = t.replace(/\s+/g, ' ').trim();
+  }
+  return { reply, action };
 }
 
 async function agentReply(taskId, agent, body) {
