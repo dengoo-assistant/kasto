@@ -1569,7 +1569,7 @@ html[data-theme="dark"] .td-deps-warn{color:#FFB4A0;background:rgba(255,107,74,.
 html[data-theme="dark"] .td-deps{background:var(--surface-2)}
 html[data-theme="dark"] .td-dep-add select{background:var(--surface);border-color:rgba(255,255,255,.16);color:var(--ink)}
 
-.wires.dep-wires{pointer-events:none}
+.wires.dep-wires{pointer-events:none;position:absolute;top:0;left:0;overflow:visible;z-index:0}
 .wires.dep-wires path.dep{stroke-width:2;opacity:.75;stroke-dasharray:7 5;animation:depflow 1.6s linear infinite}
 @keyframes depflow{to{stroke-dashoffset:-24}}
 

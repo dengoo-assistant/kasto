@@ -23,7 +23,11 @@ const CANVAS = {
     this.wires = el('svg', 'wires');
     this.depWires = el('svg', 'wires dep-wires');
     this.layer = el('div', 'canvas');
-    wrap.append(this.wires, this.layer, this.depWires);
+    // the dependency wires live inside the layer, so they carry exactly the same pan and zoom
+    // as the cards they join. Drawing them in a second top-level svg meant two transforms that
+    // could disagree, and the route ended up clipped off the board.
+    this.layer.append(this.depWires);
+    wrap.append(this.wires, this.layer);
     wrap.append(this.toolbar());
     this.pill = this.zoomPill();
     wrap.append(this.pill);
@@ -311,10 +315,16 @@ const CANVAS = {
     } catch { }
     this.wires.innerHTML = d ? '<path d="' + d + '"/>' : '';
     if (this.depWires) {
+      // no viewBox: one user unit is one layer pixel, the same space the cards are placed in
       const dw = this.depWires;
-      dw.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
-      dw.setAttribute('width', w); dw.setAttribute('height', h);
-      dw.style.width = w + 'px'; dw.style.height = h + 'px';
+      let mw = 0, mh = 0;
+      cards.forEach(c => {
+        mw = Math.max(mw, (parseFloat(c.style.left) || 0) + (c.offsetWidth || 236) + 80);
+        mh = Math.max(mh, (parseFloat(c.style.top) || 0) + (c.offsetHeight || 130) + 80);
+      });
+      dw.removeAttribute('viewBox');
+      dw.setAttribute('width', Math.max(mw, 600)); dw.setAttribute('height', Math.max(mh, 400));
+      dw.style.width = Math.max(mw, 600) + 'px'; dw.style.height = Math.max(mh, 400) + 'px';
       dw.innerHTML = depD ? '<path class="dep" d="' + depD + '"/>' : '';
     }
   },
@@ -702,7 +712,6 @@ const CANVAS = {
       if (flow) { this.layer.style.transform = ''; this.layer.style.zoom = z === 1 ? '' : String(z); }
       else { this.layer.style.zoom = ''; this.layer.style.transform = 'translate(' + this.pan.x + 'px,' + this.pan.y + 'px) scale(' + z + ')'; }
     }
-    if (this.depWires) { this.depWires.style.transform = flow ? '' : 'translate(' + this.pan.x + 'px,' + this.pan.y + 'px) scale(' + z + ')'; }
     if (this.wires) {
       if (flow) { this.wires.style.transform = ''; this.wires.style.zoom = ''; }
       else { this.wires.style.zoom = ''; this.wires.style.transform = 'translate(' + this.pan.x + 'px,' + this.pan.y + 'px) scale(' + z + ')'; }
