@@ -663,6 +663,10 @@ function renderCanvasTab(v) {
   vs.classList.add('in-canvas');
   cw.append(vs);
   mountLive(body.querySelector('.live'));
+  // the header and the tab strip float over the canvas on a phone: fit once more after they settle,
+  // so the first row opens below the tabs instead of half hidden behind them
+  clearTimeout(window._fitSettle);
+  window._fitSettle = setTimeout(() => { try { CANVAS.fit(); CANVAS.paintZoom(); } catch { } }, 500);
   clearInterval(window._spotTick);
   if (S.spot) {
     // following someone frames their cards instead of the whole board
