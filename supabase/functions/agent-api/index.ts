@@ -8,15 +8,21 @@ const db = createClient(
   { auth: { persistSession: false } },
 );
 
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "authorization, apikey, content-type, x-client-info, x-kasto-event, x-kasto-signature",
+  "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+  "access-control-max-age": "86400",
+};
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body, null, 2), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" },
+    headers: { "content-type": "application/json; charset=utf-8", ...CORS },
   });
 const md = (body: string, status = 200) =>
   new Response(body, {
     status,
-    headers: { "content-type": "text/markdown; charset=utf-8", "access-control-allow-origin": "*" },
+    headers: { "content-type": "text/markdown; charset=utf-8", ...CORS },
   });
 
 async function sha256(s: string) {
@@ -87,7 +93,7 @@ function taskBrief(t: any, project: any, item: any) {
 }
 
 async function handle(req: Request) {
-  if (req.method === "OPTIONS") return json({ ok: true });
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   const url = new URL(req.url);
   const route = url.pathname.split("/agent-api").pop()!.replace(/^\/+|\/+$/g, "");
   const parts = route ? route.split("/") : [];

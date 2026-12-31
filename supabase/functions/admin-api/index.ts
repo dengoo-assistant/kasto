@@ -7,8 +7,15 @@ const db = createClient(
   Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   { auth: { persistSession: false } },
 );
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "authorization, apikey, content-type, x-client-info, x-kasto-event, x-kasto-signature",
+  "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
+  "access-control-max-age": "86400",
+};
 const json = (b: unknown, s = 200) =>
-  new Response(JSON.stringify(b, null, 2), { status: s, headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*" } });
+  new Response(JSON.stringify(b, null, 2), { status: s, headers: { "content-type": "application/json; charset=utf-8", ...CORS } });
+const preflight = () => new Response(null, { status: 204, headers: CORS });
 
 async function sha256(s: string) {
   const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
@@ -34,7 +41,7 @@ async function ping(url: string, secret: string, payload: unknown) {
 }
 
 Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return json({ ok: true });
+  if (req.method === "OPTIONS") return preflight();
   const auth = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
   const { data: u, error } = await db.auth.getUser(auth);
   if (error || !u?.user) return json({ error: "unauthorized" }, 401);

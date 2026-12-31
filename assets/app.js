@@ -18,10 +18,38 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const toast = (m) => { const t = el('div', 'toast', esc(m)); $('#toasts').append(t); setTimeout(() => t.remove(), 3600); };
 const initials = (n) => (n || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('');
 
-async function api(path, opts = {}) {
+async function refreshSession() {
+  if (!S.session || !S.session.refresh_token) return false;
+  if (S.refreshing) return S.refreshing;
+  S.refreshing = (async () => {
+    try {
+      const r = await fetch(CFG.url + '/auth/v1/token?grant_type=refresh_token', {
+        method: 'POST',
+        headers: { apikey: CFG.anon, 'content-type': 'application/json' },
+        body: JSON.stringify({ refresh_token: S.session.refresh_token })
+      });
+      if (!r.ok) return false;
+      const d = await r.json();
+      if (!d.access_token) return false;
+      saveSession(Object.assign({}, S.session, {
+        access_token: d.access_token,
+        refresh_token: d.refresh_token || S.session.refresh_token,
+        expires_at: d.expires_at || null
+      }));
+      return true;
+    } catch { return false; }
+    finally { S.refreshing = null; }
+  })();
+  return S.refreshing;
+}
+
+async function api(path, opts = {}, _retried) {
   const headers = { 'content-type': 'application/json', apikey: CFG.anon, ...(opts.headers || {}) };
   if (S.session) headers.authorization = 'Bearer ' + S.session.access_token;
   const res = await fetch(CFG.url + path, { ...opts, headers });
+  if (res.status === 401 && !_retried && S.session && S.session.refresh_token) {
+    if (await refreshSession()) return api(path, opts, true);
+  }
   const text = await res.text();
   let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
   if (!res.ok) throw new Error((data && (data.message || data.error_description || data.error)) || ('HTTP ' + res.status));
@@ -63,6 +91,7 @@ const EN = {
   'بند': 'item', 'بنود': 'items', 'دقيقة': 'min', 'ساعة': 'h', 'يوم': 'd',
   'ملاحظة': 'Note', 'إعادة إرسال': 'Resend', 'إلغاء': 'Cancel', 'ابعت بالإيميل': 'Send by email',
   'نسخ اللينك': 'Copy link', 'افتح التطبيق': 'Open the app',
+  'مراجعة': 'Review', 'ملغي': 'Cancelled', 'مفتوح': 'Open', 'خلص': 'Done', 'جديد': 'New',
   'متصل': 'Online', 'دعوة': 'Invite', 'الدعوات': 'Invites', 'اللينك بيشتغل مرة واحدة': 'The link works once',
   'جاهز — مستني تاسك يتكلّف له': 'Ready — waiting for a task', 'لقطة من الموقع': 'Screenshot from the site',
   'متوقف': 'Paused', 'ملغية': 'Cancelled', 'منتهية': 'Expired',
@@ -77,7 +106,19 @@ const EN = {
   'وكيل ذكاء اصطناعي': 'AI agent', 'بشري': 'Human', 'لقطة': 'Screenshot',
   'مفيش دعوات لسه': 'No invites yet', 'ابعت دعوة': 'Send invite',
   'مفيش تاسكات معلّقة': 'No pending tasks', 'رد': 'Reply',
-  'ابحث عن أي حاجة…': 'Search anything…', 'لقطة من الداشبورد': 'Screenshot from the dashboard',
+  'ابحث عن أي حاجة…': 'Search anything…',
+  'الفريق كله على كانفس واحد.': 'The whole team on one canvas.', 'البشر والوكلاء.': 'Humans and agents.',
+  'مشاريع، بنود، وتاسكات على لوحة واحدة. تكلّف تاسك لبشري أو لوكيل، والنظام ينبّه الوكيل أياً كان مين ويستنى تأكيده إنه استلم.': 'Projects, items and tasks on one board. Assign work to a human or an agent; the system pings the agent and waits for it to confirm.',
+  'كانفس حي': 'Live canvas', 'حسابات منفصلة': 'Separate accounts', 'تنبيه الوكيل': 'Agent paging',
+  '— نوتس وتاسكات وملفات في مكان واحد': '— notes, tasks and files in one place',
+  '— البشر بإيميل وباسورد، الوكلاء بمفتاح': '— humans with email and password, agents with a key',
+  '— ويب هوك، MQTT، أو سحب من الـAPI': '— webhook, MQTT, or pulling from the API',
+  'الإيميل': 'Email', 'الباسورد': 'Password', 'الاسم اللي يظهر للفريق': 'Your display name',
+  'دخول بلينك على الإيميل (من غير باسورد)': 'Sign in with an email link (no password)',
+  'الدعوات بتفتح حساب على طول — مش محتاج تأكيد إيميل.': 'Invites create the account instantly — no email confirmation needed.',
+  '٨ حروف على الأقل': 'At least 8 characters', 'مثال: محمود': 'e.g. Mahmoud',
+  'القائمة': 'Menu', 'بحث': 'Search', 'الوضع الليلي': 'Dark mode', 'الإشعارات': 'Notifications',
+  'النشاط المباشر': 'Live activity', 'نشاط مباشر': 'Live', 'لقطة من الداشبورد': 'Screenshot from the dashboard',
   'تاسكات المشروع — بشر ووكلاء على نفس الجدول.': 'Project tasks — humans and agents on the same board.',
   '+ تاسك': '+ Task', 'اتكلّف': 'Assigned', 'على بند': 'on item', 'شغال': 'Active'
 };
@@ -134,12 +175,14 @@ function translateDom(root) {
   nodes.forEach(n => { const t = txText(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; });
   base.querySelectorAll('[placeholder]').forEach(el => { const t = txText(el.placeholder); if (t !== el.placeholder) el.placeholder = t; });
   base.querySelectorAll('[title]').forEach(el => { const t = txText(el.title); if (t !== el.title) el.title = t; });
+  base.querySelectorAll('[aria-label]').forEach(el => { const t = txText(el.getAttribute('aria-label')); if (t !== el.getAttribute('aria-label')) el.setAttribute('aria-label', t); });
+  base.querySelectorAll('option').forEach(el => { const t = txText(el.textContent); if (t !== el.textContent) el.textContent = t; });
 }
 let DOM_I18N_ON = false;
 function startDomI18n() {
   if (DOM_I18N_ON) return;
   DOM_I18N_ON = true;
-  const app = document.getElementById('app');
+  const app = document.body;
   if (!app) return;
   new MutationObserver((muts) => {
     if (LANG !== 'en') return;
@@ -148,7 +191,7 @@ function startDomI18n() {
         m.addedNodes.forEach(n => { if (n.nodeType === 1) translateDom(n); else if (n.nodeType === 3) { const t = txText(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; } });
       }
     }
-  }).observe(app, { childList: true, subtree: true });
+  }).observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-label', 'title', 'placeholder'] });
 }
 
 /* ---------- language / direction ---------- */
@@ -334,7 +377,7 @@ function buildFeed() {
 
 /* ---------- shell ---------- */
 function showAuth() { $('#boot').hidden = true; $('#auth').hidden = false; $('#app').hidden = true; paintInviteBanner(); }
-function showApp() { $('#boot').hidden = true; $('#auth').hidden = true; $('#app').hidden = false; paintShell(); startDomI18n(); translateDom($('#app')); }
+function showApp() { $('#boot').hidden = true; $('#auth').hidden = true; $('#app').hidden = false; paintShell(); startDomI18n(); translateDom(document.body); }
 
 function paintShell() {
   $$('#nav button').forEach(b => b.classList.toggle('on', b.dataset.view === S.view));
@@ -388,7 +431,12 @@ function renderProjectsHome(v) {
   $('#npBtn').onclick = modalProject;
 }
 
-function openProject(slug) { location.hash = '#/p/' + slug; }
+function openProject(slug) {
+  const want = '#/p/' + slug;
+  // clicking the card for the project already in the URL fires no hashchange, so route explicitly
+  if (location.hash === want) { route(); return; }
+  location.hash = want;
+}
 
 function renderProject(v) {
   const p = S.project;
@@ -1821,9 +1869,12 @@ async function route() {
   if (parts[0] === 'p' && parts[1]) {
     const slug = parts[1];
     const tab = ['canvas', 'tasks', 'activity', 'fields', 'integrations', 'members'].includes(parts[2]) ? parts[2] : 'canvas';
-    await loadProjects();
-    const p = S.projects.find(x => x.slug === slug);
-    if (!p) { S.view = 'projects'; showApp(); render(); return; }
+    let p = null;
+    for (let i = 0; i < 2 && !p; i++) {
+      try { await loadProjects(); } catch (e) { if (i === 1) break; await new Promise(r => setTimeout(r, 700)); continue; }
+      p = S.projects.find(x => x.slug === slug);
+    }
+    if (!p) { S.view = 'projects'; showApp(); render(); toast('المشروع «' + slug + '» مش موجود — اختار مشروع من القايمة'); return; }
     await loadProject(p.id);
     S.view = 'home'; S.tab = tab; showApp(); render();
     if (qp.get('i')) openItems(qp.get('i'));
