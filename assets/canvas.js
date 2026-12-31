@@ -1,4 +1,6 @@
 /* Kasto canvas — cards, drag, pan, toolbar, live cursors. */
+const CT = (en, ar) => (typeof LANG !== 'undefined' && LANG === 'en') ? en : ar;
+
 const CANVAS = {
   wrap: null, layer: null, wires: null,
   pan: { x: 0, y: 0 },
@@ -51,9 +53,9 @@ const CANVAS = {
       const done = S.items.filter(i => i.status === 'اتحلت').length;
       const card = el('div', 'card-abs white');
       card.dataset.kind = 'items';
-      card.innerHTML = '<div class="cn-head">' + icon('layers') + 'البنود</div>' +
+      card.innerHTML = '<div class="cn-head">' + icon('layers') + CT('Items', 'البنود') + '</div>' +
         '<div class="cn-body" style="font-size:22px;font-weight:700;letter-spacing:-.02em">' + S.items.length + '</div>' +
-        '<div class="cn-foot"><span class="badge ok">' + done + ' اتحل</span><span>' + (S.items.length - done) + ' مفتوح</span></div>';
+        '<div class="cn-foot"><span class="badge ok">' + done + CT(' fixed', ' اتحل') + '</span><span>' + (S.items.length - done) + CT(' open', ' مفتوح') + '</span></div>';
       card.onclick = (e) => { if (!this.moved) openItems(); };
       out.push(card);
     }
@@ -66,8 +68,8 @@ const CANVAS = {
       card.dataset.kind = 'ai';
       card.innerHTML = '<div class="cn-head"><span class="avatar sm agent">' + esc(initials(agent ? agent.display_name : 'AI')) + '</span>' +
         '<span>' + esc(agent ? agent.display_name : 'Kasto AI') + '</span><span class="ai-tag">AI</span></div>' +
-        '<div class="cn-body">' + esc(agentTask ? agentTask.title : (agent ? 'جاهز — مستني تاسك يتكلّف له' : 'ضيف وكيل من «وكلاء الذكاء الاصطناعي» وهو يشتغل على تاسكاته لوحده.')) + '</div>' +
-        '<div class="cn-foot">' + (agent ? '<span class="dot ok"></span>متصل' : '<span class="dot"></span>لسه مش مربوط') + '</div>';
+        '<div class="cn-body">' + esc(agentTask ? agentTask.title : (agent ? CT('Ready — waiting for a task', 'جاهز — مستني تاسك يتكلّف له') : CT('Add an agent from AI agents and it will work its own tasks.', 'ضيف وكيل من «وكلاء الذكاء الاصطناعي» وهو يشتغل على تاسكاته لوحده.'))) + '</div>' +
+        '<div class="cn-foot">' + (agent ? '<span class="dot ok"></span>' + CT('Online', 'متصل') : '<span class="dot"></span>' + CT('Not connected yet', 'لسه مش مربوط')) + '</div>';
       card.onclick = (e) => { if (!this.moved) { S.view = 'agents'; render(); } };
       out.push(card);
     }
@@ -79,7 +81,7 @@ const CANVAS = {
       const steps = (typeof LANG !== 'undefined' && LANG === 'en') ? ['Assigned', 'Active', 'Review', 'Done'] : ['اتكلّف', 'شغال', 'مراجعة', 'خلص'];
       const idx = { open: 0, in_progress: 1, blocked: 1, review: 2, done: 3 }[t.status] ?? 0;
       card.innerHTML = '<div class="cn-head">' + icon('check') + '<span class="t-title">' + esc(t.title) + '</span></div>' +
-        '<div class="t-sub">' + (t.assignee ? esc(t.assignee.display_name) : 'مش متكلّف') + ' · ' + statusLabel(t.status) + '</div>' +
+        '<div class="t-sub">' + (t.assignee ? esc(t.assignee.display_name) : CT('Unassigned', 'مش متكلّف')) + ' · ' + statusLabel(t.status) + '</div>' +
         '<div class="cn-steps">' + steps.map((s, i) => '<div class="check ' + (i <= idx ? 'done' : '') + '"><i>✓</i><span>' + s + '</span></div>').join('') + '</div>' +
         '<div class="cn-stage"><span class="cn-stage-dots">' + steps.map((s, i) => '<i class="' + (i <= idx ? 'on' : '') + '"></i>').join('') + '</span>' +
           '<span class="cn-stage-lab">' + (typeof LANG !== 'undefined' && LANG === 'en' ? 'Step ' : 'المرحلة ') + (idx + 1) + '/' + steps.length + '</span></div>';
@@ -95,7 +97,7 @@ const CANVAS = {
       const a = n.author || {};
       card.innerHTML = '<div class="cn-head"><span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' + esc(a.display_name || '؟') + '</div>' +
         '<div class="cn-body">' + rich(n.body) + '</div>' +
-        '<div class="cn-foot">' + (n.item_id ? '<span class="badge">على بند</span>' : '') + '<span>' + when(n.created_at) + '</span>' + ((n.replies || []).length ? '<span class="cn-react">💬 ' + n.replies.length + '</span>' : '') + '</div>';
+        '<div class="cn-foot">' + (n.item_id ? '<span class="badge">' + CT('On an item', 'على بند') + '</span>' : '') + '<span>' + when(n.created_at) + '</span>' + ((n.replies || []).length ? '<span class="cn-react">💬 ' + n.replies.length + '</span>' : '') + '</div>';
       card.onclick = (e) => {
         if (this.moved) return;
         if ((n.replies || []).length) return openNoteThread(n.id);
@@ -344,11 +346,11 @@ const CANVAS = {
     const t = el('div', 'toolbar');
     const flow = this.isFlow();
     const tools = flow ? [] : [
-      ['cursor', 'المؤشر', '<path d="M5 3l14 10-6 1.5L10.5 21 5 3z"/>'],
-      ['text', 'نص', '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h6M8 16h4"/>'],
-      ['square', 'مربع', '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/>'],
-      ['comment', 'تعليق', '<path d="M20 11.5a7.5 7.5 0 01-7.5 7.5H6l-3 2v-9.5A7.5 7.5 0 0110.5 4H12a8 8 0 018 7.5z"/><path d="M8 11h8M8 14h5"/>'],
-      ['link', 'لينك', '<path d="M9.5 14.5l5-5M7.5 16.5l-1 1a4 4 0 01-5.7-5.7l4-4a4 4 0 015.7 0M16.5 7.5l1-1a4 4 0 015.7 5.7l-4 4a4 4 0 01-5.7 0"/>']
+      ['cursor', CT('Select', 'المؤشر'), '<path d="M5 3l14 10-6 1.5L10.5 21 5 3z"/>'],
+      ['text', CT('Text', 'نص'), '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h6M8 16h4"/>'],
+      ['square', CT('Rectangle', 'مربع'), '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/>'],
+      ['comment', CT('Comment', 'تعليق'), '<path d="M20 11.5a7.5 7.5 0 01-7.5 7.5H6l-3 2v-9.5A7.5 7.5 0 0110.5 4H12a8 8 0 018 7.5z"/><path d="M8 11h8M8 14h5"/>'],
+      ['link', CT('Link', 'لينك'), '<path d="M9.5 14.5l5-5M7.5 16.5l-1 1a4 4 0 01-5.7-5.7l4-4a4 4 0 015.7 0M16.5 7.5l1-1a4 4 0 015.7 5.7l-4 4a4 4 0 01-5.7 0"/>']
     ];
     tools.forEach(([k, label, path], i) => {
       const b = el('button', k === 'cursor' ? 'on' : '');
@@ -362,14 +364,14 @@ const CANVAS = {
     });
     if (!flow) {
       const fitBtn = el('button');
-      fitBtn.title = 'ملاءمة الشاشة (F)';
-      fitBtn.setAttribute('aria-label', 'ملاءمة الشاشة');
+      fitBtn.title = CT('Fit to screen (F)', 'ملاءمة الشاشة (F)');
+      fitBtn.setAttribute('aria-label', CT('Fit to screen', 'ملاءمة الشاشة'));
       fitBtn.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5.5A1.5 1.5 0 015.5 4H9M15 4h3.5A1.5 1.5 0 0120 5.5V9M20 15v3.5a1.5 1.5 0 01-1.5 1.5H15M9 20H5.5A1.5 1.5 0 014 18.5V15"/></svg>';
       fitBtn.onclick = () => this.fit();
       t.append(fitBtn);
     }
     const add = el('button');
-    add.title = 'نوت جديد';
+    add.title = CT('New note', 'نوت جديد');
     add.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
     add.onclick = () => { if (this.isFlow()) this.composer(null, null); else this.setTool('text'); };
     t.append(add);

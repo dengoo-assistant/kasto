@@ -256,7 +256,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '126';
+const APP_V = '130';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -568,6 +568,13 @@ function when(iso) {
 /* ---------- tasks / activity / members ---------- */
 const STATUS_AR = { open: 'مفتوح', in_progress: 'شغال', blocked: 'متوقف', review: 'مراجعة', done: 'خلص', canceled: 'ملغي' };
 const STATUS_EN = { open: 'Open', in_progress: 'Active', blocked: 'Paused', review: 'Review', done: 'Done', canceled: 'Cancelled' };
+const ENUM_EN = {
+  'عالي': 'High', 'متوسط': 'Medium', 'منخفض': 'Low',
+  'جديد': 'New', 'اتحلت': 'Resolved', 'إعادة اختبار': 'Retest',
+  'بج': 'Bug', 'ملاحظة': 'Note', 'اقتراح': 'Suggestion', 'سيكيورتي': 'Security',
+  'لسه فيها مشكلة': 'Still broken'
+};
+const enumLabel = (v) => (v == null || v === '' ? '' : (LANG === 'en' ? (ENUM_EN[v] || v) : v));
 const statusLabel = (s) => ((LANG === 'en' ? STATUS_EN : STATUS_AR)[s] || s);
 
 function taskRow(t) {
@@ -577,7 +584,7 @@ function taskRow(t) {
   d.style.cursor = 'pointer';
   d.innerHTML = '<div class="spread"><h4>' + esc(t.title) + '</h4><span class="badge ' + (t.status === 'done' ? 'ok' : t.status === 'blocked' ? 'bad' : 'info') + '">' + statusLabel(t.status) + '</span></div>' +
     '<div class="item-meta">' + (a ? '<span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' + esc(a.display_name) : '<span>مش متكلّف</span>') +
-    (t.due_at ? ' · تسليم ' + new Date(t.due_at).toLocaleDateString('ar-EG') : '') +
+    (t.due_at ? ' · ' + (LANG === 'en' ? 'Due ' : 'تسليم ') + new Date(t.due_at).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-EG') : '') +
     (t.priority ? ' · <span class="prio p' + t.priority + '">' + prioLabel(t.priority) + '</span>' : '') + '</div>';
   return d;
 }
@@ -700,7 +707,7 @@ async function openTask(id) {
     '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px">' +
       '<span class="badge ' + (t.status === 'done' ? 'ok' : t.status === 'blocked' ? 'bad' : 'info') + '">' + esc(statusLabel(t.status)) + '</span>' +
       (a ? '<span class="badge"><span class="avatar xs ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span> ' + esc(a.display_name) + '</span>' : '') +
-      (t.due_at ? '<span class="badge">تسليم ' + new Date(t.due_at).toLocaleDateString('ar-EG') + '</span>' : '') +
+      (t.due_at ? '<span class="badge">' + (LANG === 'en' ? 'Due ' : 'تسليم ') + new Date(t.due_at).toLocaleDateString(LANG === 'en' ? 'en-GB' : 'ar-EG') + '</span>' : '') +
       (t.recurrence ? '<span class="badge info">' + (LANG === 'en' ? 'Repeats · ' : 'متكرر · ') + esc(recursLabel(t.recurrence)) + '</span>' : '') +
     '</div>' +
     (t.body ? '<p class="td-body">' + esc(t.body) + '</p>' : '') +
@@ -1207,10 +1214,10 @@ function paintItemsList(root) {
       '<span class="sb-k">' + (LANG === 'en' ? 'Fixed' : 'اتحل') + '</span><b class="ok">' + fixed + '</b><span class="sb-k">' + (LANG === 'en' ? 'High severity' : 'خطورة عالية') + '</span><b class="bad">' + hot + '</b>' +
     '</div><div class="sb-prog"><i style="width:' + pct + '%"></i></div><div class="sb-pct">' + pct + '% ' + (LANG === 'en' ? 'done' : 'خلص') + '</div></div>' +
     '<div class="filters"><input id="iq" placeholder="' + (LANG === 'en' ? 'Search items…' : 'دوّر في البنود…') + '" value="' + esc(ITEMS.q) + '">' +
-      '<select id="ist"><option value="">' + (LANG === 'en' ? 'All statuses' : 'كل الحالات') + '</option>' + ['جديد', 'اتحلت', 'إعادة اختبار'].map(x => '<option' + (ITEMS.status === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
-      '<select id="isv"><option value="">' + (LANG === 'en' ? 'All severities' : 'كل الخطورة') + '</option>' + ['عالي', 'متوسط', 'منخفض'].map(x => '<option' + (ITEMS.sev === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div>' +
+      '<select id="ist"><option value="">' + (LANG === 'en' ? 'All statuses' : 'كل الحالات') + '</option>' + ['جديد', 'اتحلت', 'إعادة اختبار'].map(x => '<option value="' + x + '"' + (ITEMS.status === x ? ' selected' : '') + '>' + enumLabel(x) + '</option>').join('') + '</select>' +
+      '<select id="isv"><option value="">' + (LANG === 'en' ? 'All severities' : 'كل الخطورة') + '</option>' + ['عالي', 'متوسط', 'منخفض'].map(x => '<option value="' + x + '"' + (ITEMS.sev === x ? ' selected' : '') + '>' + enumLabel(x) + '</option>').join('') + '</select></div>' +
     '<div class="chips">' + chip('area', '', LANG === 'en' ? 'All areas' : 'كل الأماكن') + chip('area', 'site', LANG === 'en' ? 'Site' : 'الموقع') + chip('area', 'dash', LANG === 'en' ? 'Dashboard' : 'الداشبورد') +
-      chip('kind', '', LANG === 'en' ? 'All kinds' : 'كل الأنواع') + KINDS.map(k => chip('kind', k, k)).join('') +
+      chip('kind', '', LANG === 'en' ? 'All kinds' : 'كل الأنواع') + KINDS.map(k => chip('kind', k, enumLabel(k))).join('') +
       '<button class="fchip' + (ITEMS.deliver ? ' on' : '') + '" data-f="deliver" data-v="1">' + (LANG === 'en' ? 'To deliver' : 'للتسليم') + '</button>' +
       [...new Set(S.items.flatMap(x => x.tags || []))].slice(0, 8).map(t => chip('tag', t, '#' + t)).join('') +
       '<button class="fchip clear" data-clear="1">' + (LANG === 'en' ? 'Clear filters' : 'مسح الفلاتر') + '</button></div>' +
@@ -1225,7 +1232,7 @@ function paintItemsList(root) {
   else { list.textContent = ''; rows.slice(0, 200).forEach(i => {
     const btn = el('button', 'ritem' + (ITEMS.sel === i.id ? ' on' : ''));
     btn.innerHTML = '<span class="ritem-num">' + esc(i.num || '—') + '</span><span><b>' + esc(i.title) + '</b>' +
-      '<span class="ritem-meta"><span class="dot ' + sevClass(i.sev) + '"></span>' + esc(i.sev || '—') + ' · ' + esc(i.kind) + ' · ' + esc(i.status) + dueChip(i) +
+      '<span class="ritem-meta"><span class="dot ' + sevClass(i.sev) + '"></span>' + esc(enumLabel(i.sev) || '—') + ' · ' + esc(enumLabel(i.kind)) + ' · ' + esc(enumLabel(i.status)) + dueChip(i) +
       ((i.tags || []).length ? (i.tags || []).slice(0, 2).map(t => '<span class="tag">#' + esc(t) + '</span>').join('') : '') + '</span></span>';
     btn.dataset.drag = i.id;
     btn.onclick = () => paintItem(i.id);
@@ -1481,9 +1488,9 @@ function paintItemsTable(host, rows) {
     '<tr data-row="' + i.id + '">' +
       '<td class="c-num">' + esc(i.num || '—') + '</td>' +
       '<td class="c-title"><input class="cell-in" data-edit="title" value="' + esc(i.title) + '"></td>' +
-      '<td class="c-kind">' + esc(i.kind) + '</td>' +
-      '<td><select class="cell-sel" data-edit="sev">' + SEVS.map(v => '<option' + (i.sev === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></td>' +
-      '<td><select class="cell-sel" data-edit="status">' + STSS.map(v => '<option' + (i.status === v ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></td>' +
+      '<td class="c-kind">' + esc(enumLabel(i.kind)) + '</td>' +
+      '<td><select class="cell-sel" data-edit="sev">' + SEVS.map(v => '<option value="' + v + '"' + (i.sev === v ? ' selected' : '') + '>' + enumLabel(v) + '</option>').join('') + '</select></td>' +
+      '<td><select class="cell-sel" data-edit="status">' + STSS.map(v => '<option value="' + v + '"' + (i.status === v ? ' selected' : '') + '>' + enumLabel(v) + '</option>').join('') + '</select></td>' +
       '<td><input class="cell-in c-date' + (i.due_at ? '' : ' empty') + '" type="date" data-edit="due_at" value="' + esc(i.due_at || '') + '"></td>' +
       '<td class="c-tags">' + ((i.tags || []).map(t => '<span class="tag">#' + esc(t) + '</span>').join('') || '—') + '</td>' +
     '</tr>').join('');
@@ -1550,31 +1557,31 @@ function paintItem(id) {
   const slideEl = $('#slide'), slideHead = $('#slideH');
   if (slideEl) slideEl.classList.add('open');
   if (slideHead) {
-    slideHead.innerHTML = '<div style="flex:1"><b style="font-size:15px">تفاصيل البند</b></div><button class="btn ghost sm" id="slideClose">اقفل</button>';
+    slideHead.innerHTML = '<div style="flex:1"><b style="font-size:15px">' + (LANG === 'en' ? 'Item details' : 'تفاصيل البند') + '</b></div><button class="btn ghost sm" id="slideClose">' + (LANG === 'en' ? 'Close' : 'اقفل') + '</button>';
     const sc = slideHead.querySelector('#slideClose'); if (sc) sc.onclick = closeSlide;
   }
   const i = S.items.find(x => x.id === id); if (!i) return;
   const b = $('#slideB');
   const notes = S.notes.filter(n => n.item_id === id);
   const ev = Array.isArray(i.ev) ? i.ev : [];
-  b.innerHTML = '<div class="spread"><div><div class="muted" style="font-size:12px">بند ' + esc(i.num || '') + ' · ' + esc(i.key) + '</div><h3 style="font-size:16px;margin-top:2px">' + esc(i.title) + '</h3></div><button class="btn ghost sm" id="backList">→ القايمة</button></div>' +
-    '<div class="row" style="gap:6px;flex-wrap:wrap;margin:10px 0 14px"><span class="badge ' + sevClass(i.sev) + '">' + esc(i.sev || '—') + '</span><span class="badge">' + esc(i.kind) + '</span><span class="badge">' + esc(i.area === 'site' ? 'الموقع' : 'الداشبورد') + '</span><span class="badge info">' + esc(i.status) + '</span></div>' +
+  b.innerHTML = '<div class="spread"><div><div class="muted" style="font-size:12px">' + (LANG === 'en' ? 'Item ' : 'بند ') + esc(i.num || '') + ' · ' + esc(i.key) + '</div><h3 style="font-size:16px;margin-top:2px">' + esc(i.title) + '</h3></div><button class="btn ghost sm" id="backList">→ القايمة</button></div>' +
+    '<div class="row" style="gap:6px;flex-wrap:wrap;margin:10px 0 14px"><span class="badge ' + sevClass(i.sev) + '">' + esc(enumLabel(i.sev) || '—') + '</span><span class="badge">' + esc(enumLabel(i.kind)) + '</span><span class="badge">' + esc(i.area === 'site' ? (LANG === 'en' ? 'Site' : 'الموقع') : (LANG === 'en' ? 'Dashboard' : 'الداشبورد')) + '</span><span class="badge info">' + esc(enumLabel(i.status)) + '</span></div>' +
     '<div class="tag-box" id="tagHost"></div>' +
     '<div id="cfHost"></div>' +
     '<div class="due-row"><span class="due-lab">موعد التسليم</span><input type="date" id="dueInput" value="' + esc(i.due_at || '') + '">' + dueChip(i) + (i.due_at ? '<button class="btn ghost sm" id="dueClear">امسح</button>' : '') + '</div>' +
     '<div id="checkHost"></div>' +
-    '<div class="retest-row"><button class="btn sm ok" data-set="اتحلت">اتحلت</button><button class="btn sm bad" data-set="لسه فيها مشكلة">لسه فيها مشكلة</button><button class="btn sm ghost" data-set="إعادة اختبار">إعادة اختبار</button></div>' +
-    (factsHTML(i) ? '<h4 class="sec-h">بيانات البلاغ</h4><dl class="facts">' + factsHTML(i) + '</dl>' : '') +
+    '<div class="retest-row"><button class="btn sm ok" data-set="اتحلت">' + (LANG === 'en' ? 'Resolved' : 'اتحلت') + '</button><button class="btn sm bad" data-set="لسه فيها مشكلة">' + (LANG === 'en' ? 'Still broken' : 'لسه فيها مشكلة') + '</button><button class="btn sm ghost" data-set="إعادة اختبار">' + (LANG === 'en' ? 'Retest' : 'إعادة اختبار') + '</button></div>' +
+    (factsHTML(i) ? '<h4 class="sec-h">' + (LANG === 'en' ? 'Report details' : 'بيانات البلاغ') + '</h4><dl class="facts">' + factsHTML(i) + '</dl>' : '') +
     (i.img ? '<a class="shot" href="' + esc(i.img) + '" target="_blank" rel="noopener"><img src="' + esc(i.img) + '" alt="" loading="lazy"></a>' : '') +
-    '<h4 style="font-size:13.5px;margin:16px 0 8px">السجل</h4><div id="auditHost"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>' +
-    '<div class="files-head"><h4 style="font-size:13.5px;margin:0">المرفقات</h4><label class="btn ghost sm" style="cursor:pointer">+ ضيف مرفق<input type="file" id="fileInput" multiple hidden></label></div>' +
+    '<h4 style="font-size:13.5px;margin:16px 0 8px">' + (LANG === 'en' ? 'Activity log' : 'السجل') + '</h4><div id="auditHost"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>' +
+    '<div class="files-head"><h4 style="font-size:13.5px;margin:0">' + (LANG === 'en' ? 'Attachments' : 'المرفقات') + '</h4><label class="btn ghost sm" style="cursor:pointer">+ ضيف مرفق<input type="file" id="fileInput" multiple hidden></label></div>' +
     '<div id="filesHost" class="files-host"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>' +
     (ev.length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px">' + ev.map(e => '<a class="badge" href="' + esc(e.h) + '" target="_blank" rel="noopener">' + esc(e.t) + '</a>').join('') + '</div>' : '') +
     '<h4 style="font-size:13.5px;margin:14px 0 8px">' + (LANG === 'en'
       ? 'Comments (' + notes.filter(n => !n.resolved_at).length + ' open · ' + notes.filter(n => n.resolved_at).length + ' resolved)'
       : 'التعليقات (' + notes.filter(n => !n.resolved_at).length + ' مفتوح · ' + notes.filter(n => n.resolved_at).length + ' محلول)') + '</h4>' +
     (notes.length ? notes.map(noteCard).join('') : '<div class="muted" style="font-size:13px">مفيش نوت على البند ده.</div>') +
-    '<form class="note-form" id="noteForm"><textarea id="noteText" rows="2" placeholder="اكتب نوت… (Ctrl+Enter يحفظ)"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">حفظ</button></form>';
+    '<form class="note-form" id="noteForm"><textarea id="noteText" rows="2" placeholder="' + (LANG === 'en' ? 'Write a note… (Ctrl+Enter saves)' : 'اكتب نوت… (Ctrl+Enter يحفظ)') + '"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">' + (LANG === 'en' ? 'Save' : 'حفظ') + '</button></form>';
   $('#backList').onclick = () => {
     if (ITEMS.root) { closeSlide(); paintItemsList(ITEMS.root); }
     else paintItemsList();
