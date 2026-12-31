@@ -1237,6 +1237,7 @@ function renderAgents(v) {
       '<div style="flex:1"><b>' + esc(a.display_name) + '</b><div class="muted" style="font-size:12px"><span class="handle">@' + esc(a.handle) + '</span></div>' +
       '<div class="akey" data-key-of="' + a.id + '"><span class="akey-pre muted">بيتحمّل…</span></div></div>' +
       '<span class="badge warn">وكيل</span>' +
+      '<button class="btn ghost sm run-btn" data-runlog="' + a.id + '" title="سجل التشغيل اللايف">سجل التشغيل</button>' +
       '<button class="btn ghost sm" data-rotate="' + a.id + '" title="جدّد المفتاح">تجديد</button>' +
       '<button class="btn ghost sm danger" data-revoke="' + a.id + '" title="ألغِ المفتاح">إلغاء</button>' +
       '<button class="btn ghost sm danger" data-del-agent="' + a.id + '" title="احذف الوكيل">حذف</button></div>';
@@ -1259,6 +1260,10 @@ function renderAgents(v) {
     paintAgentKeys();
   });
   paintAgentKeys();
+  list.querySelectorAll('[data-runlog]').forEach(b => b.onclick = () => {
+    const a = S.agents.find(x => x.id === b.dataset.runlog);
+    if (a && typeof openRunLog === 'function') openRunLog(a);
+  });
   list.querySelectorAll('[data-del-agent]').forEach(b => b.onclick = () => deleteAgent(b));
   wrap.append(list);
   const c = el('div', 'card'); c.style.marginTop = '16px';

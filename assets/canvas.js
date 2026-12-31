@@ -12,10 +12,12 @@ const CANVAS = {
   positions: {},
   ch: null, client: null,
   peers: new Map(),
+  sel: new Set(),
   _fab: null,
 
   mount(wrap) {
     this.wrap = wrap;
+    this.sel = new Set();
     this.positions = this.readPositions();
     wrap.innerHTML = '';
     this.wires = el('svg', 'wires');
@@ -232,6 +234,8 @@ const CANVAS = {
     card.addEventListener('pointerdown', (e) => {
       if (this.tool !== 'cursor' || this.isFlow()) return;
       e.stopPropagation();
+      if (e.shiftKey || (e.metaKey || e.ctrlKey)) { e.preventDefault(); this.toggleSel(card, true); return; }
+      if (this.sel.size) this.clearSel();
       card.setPointerCapture(e.pointerId);
       card.classList.add('drag');
       this.moved = false;
@@ -262,6 +266,57 @@ const CANVAS = {
     });
   },
 
+  /* ---------- multi-select on the board ---------- */
+  toggleSel(card, add) {
+    if (!add) this.sel.clear();
+    if (this.sel.has(card)) this.sel.delete(card); else this.sel.add(card);
+    this.paintSel();
+  },
+
+  clearSel() {
+    this.sel.clear();
+    this.paintSel();
+  },
+
+  paintSel() {
+    if (!this.layer) return;
+    this.layer.querySelectorAll('.card-abs').forEach(c => c.classList.toggle('sel', this.sel.has(c)));
+    document.dispatchEvent(new CustomEvent('kasto:sel', { detail: { count: this.sel.size } }));
+  },
+
+  startMarquee(e, add) {
+    const wrap = this.wrap;
+    const r0 = wrap.getBoundingClientRect();
+    const sx = e.clientX - r0.left, sy = e.clientY - r0.top;
+    const box = el('div', 'marquee');
+    wrap.append(box);
+    const base = add ? new Set(this.sel) : new Set();
+    let moved = false;
+    const move = (ev) => {
+      const x = ev.clientX - r0.left, y = ev.clientY - r0.top;
+      if (Math.abs(x - sx) > 3 || Math.abs(y - sy) > 3) moved = true;
+      const l = Math.min(sx, x), t = Math.min(sy, y), w = Math.abs(x - sx), h = Math.abs(y - sy);
+      box.style.cssText = 'left:' + l + 'px;top:' + t + 'px;width:' + w + 'px;height:' + h + 'px';
+      const L = l + r0.left, T = t + r0.top, R = L + w, B = T + h;
+      this.sel = new Set(base);
+      this.layer.querySelectorAll('.card-abs').forEach(c => {
+        const cr = c.getBoundingClientRect();
+        const hit = !(cr.right < L || cr.left > R || cr.bottom < T || cr.top > B);
+        if (hit) this.sel.add(c);
+      });
+      this.paintSel();
+    };
+    const up = () => {
+      box.remove();
+      wrap.removeEventListener('pointermove', move);
+      wrap.removeEventListener('pointerup', up);
+      if (!moved && !add) this.clearSel();
+      this.paintSel();
+    };
+    wrap.addEventListener('pointermove', move);
+    wrap.addEventListener('pointerup', up);
+  },
+
   bindPan() {
     const wrap = this.wrap;
     wrap.addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
@@ -269,6 +324,12 @@ const CANVAS = {
       if (this.isFlow()) return;
       if (e.target.closest('.card-abs') || e.target.closest('.toolbar') || e.target.closest('.zoom-pill')) return;
       const middle = e.button === 1, spaced = this.spaceDown;
+      if (!middle && !spaced && e.button === 0 && this.tool === 'cursor') {
+        // dragging empty board draws a selection box; space or middle-drag still pans
+        e.preventDefault();
+        this.startMarquee(e, e.shiftKey);
+        return;
+      }
       if (!middle && !spaced && (e.button !== 0 || this.tool !== 'cursor')) return;
       e.preventDefault();
       wrap.classList.add('panning');
