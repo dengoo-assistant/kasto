@@ -165,6 +165,7 @@ async function renderActivityDiff(host) {
     }
     else if (r.type === 'acked') text = 'أكّد استلام التاسك';
     else if (r.type === 'notified') text = 'اتبعت للوكيل';
+    else if (r.type === 'created') text = 'أنشأ المهمة';
     else if (r.type === 'approved') text = statusLabel(p.from || 'review') + ' ← ' + statusLabel('done') + ' (موافقة)' + (p.note ? ' — ' + p.note : '');
     else if (r.type === 'rejected') text = statusLabel(p.from || 'review') + ' ← ' + statusLabel('in_progress') + ' (رفض)' + (p.note ? ' — ' + p.note : '');
     else text = r.type;

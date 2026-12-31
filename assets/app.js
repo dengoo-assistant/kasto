@@ -826,6 +826,48 @@ async function spawnRecurrence(t) {
   } catch (err) { toast('مش اتعمل التكرار: ' + err.message); }
 }
 
+/* ---------- a task's history, built from its own event log ---------- */
+const HIST_LABEL = { created: 'اتعملت', status: 'تغيير حالة', comment: 'تعليق', approved: 'موافقة', rejected: 'رفض', acked: 'تأكيد استلام', notified: 'اتبعتت للوكيل' };
+
+async function loadHistory() {
+  const host = document.getElementById('tdHistory');
+  if (!host) return;
+  const id = host.dataset.task || (host.closest('.task-detail') && host.dataset.task);
+  const taskId = host.dataset.taskId || window.__tdTask;
+  if (!taskId) return;
+  let rows = [];
+  try { rows = await api('/rest/v1/task_events?select=*,actor:actor_id(display_name,kind)&task_id=eq.' + taskId + '&order=created_at.asc&limit=120') || []; } catch { }
+  if (!host.isConnected) return;
+  if (!rows.length) { host.innerHTML = '<div class="muted" style="font-size:13px">مفيش سجل لسه.</div>'; return; }
+  const task = (S.tasks || []).find(t => t.id === taskId) || {};
+  host.innerHTML = '<div class="td-hist">' + rows.map((r, i) => {
+    const p = r.payload || {};
+    const who = r.actor || {};
+    let label = HIST_LABEL[r.type] || r.type;
+    let detail = '';
+    if (r.type === 'status') detail = statusLabel(p.status) + (p.note ? ' — ' + p.note : '');
+    else if (r.type === 'comment') detail = String(p.body || '').slice(0, 90);
+    else if (r.type === 'approved') detail = 'اتقبلت' + (p.note ? ' — ' + p.note : '');
+    else if (r.type === 'rejected') detail = 'اترفضت' + (p.note ? ' — ' + p.note : '');
+    const canRestore = r.type === 'status' && p.status && p.status !== task.status;
+    return '<div class="td-hrow"><span class="td-hdot ' + esc(r.type) + '"></span>' +
+      '<div class="td-hb"><div class="td-hm"><b>' + esc(who.display_name || 'النظام') + '</b><span class="muted">' + esc(label) + ' · ' + relAgo(r.created_at) + '</span></div>' +
+      (detail ? '<div class="td-hx">' + esc(detail) + '</div>' : '') + '</div>' +
+      (canRestore ? '<button class="td-hrestore" data-restore="' + esc(p.status) + '">رجّع لـ' + esc(statusLabel(p.status)) + '</button>' : '') + '</div>';
+  }).join('') + '</div>';
+  host.querySelectorAll('[data-restore]').forEach(b => b.onclick = async () => {
+    const target = b.dataset.restore;
+    b.disabled = true;
+    try {
+      await api('/rest/v1/tasks?id=eq.' + taskId, { method: 'PATCH', body: JSON.stringify({ status: target, done_at: target === 'done' ? new Date().toISOString() : null }) });
+      await api('/rest/v1/task_events', { method: 'POST', body: JSON.stringify([{ task_id: taskId, actor_id: S.me.id, type: 'status', payload: { status: target, note: 'رجوع لحالة قديمة من السجل' } }]) });
+      toast('رجعت لـ' + statusLabel(target));
+      if (typeof refreshProject === 'function') await refreshProject();
+      closeModal(); render();
+    } catch (e) { b.disabled = false; toast(failMsg(e)); }
+  });
+}
+
 /* ---------- task detail with comments ---------- */
 async function openTask(id) {
   const t = S.tasks.find(x => x.id === id); if (!t) return;
@@ -846,8 +888,12 @@ async function openTask(id) {
     '<div class="td-rec"><label for="tdRec">التكرار</label><select id="tdRec">' +
       RECURS.map(([k, l]) => '<option value="' + k + '"' + ((t.recurrence || '') === k ? ' selected' : '') + '>' + l + '</option>').join('') +
     '</select><span class="muted" id="tdRecHint">' + (t.recurrence ? 'لما البند يخلص هيتعمل نسخة جديدة لوحدها' : '') + '</span></div>' +
-    '<h4 style="font-size:13.5px;margin:16px 0 8px">التعليقات</h4><div id="tdComments"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>' +
+    '<h4 style="font-size:13.5px;margin:16px 0 8px">التعليقات</h4><div id="tdComments"><div class="skel skel-line"></div><div class="skel skel-line short"></div></div>' +
+    '<h4 style="font-size:13.5px;margin:18px 0 8px">السجل <span class="muted" style="font-weight:400">— كل تغيير، وممكن ترجّع حالة قديمة</span></h4><div id="tdHistory"><div class="skel skel-line"></div><div class="skel skel-line short"></div></div>' +
     '<form class="note-form" id="tdForm" style="margin-top:10px"><textarea id="tdText" rows="2" placeholder="اكتب تعليق… اكتب @ لمنشن حد"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">إرسال</button></form></div>');
+  window.__tdTask = id;
+  const hHost = document.getElementById('tdHistory');
+  if (hHost) hHost.dataset.taskId = id;
   $('#tdClose').onclick = closeModal;
   const ta = $('#tdText'); attachMentions(ta);
   const loadComments = async () => {
@@ -864,6 +910,7 @@ async function openTask(id) {
     }).join('');
   };
   loadComments();
+  loadHistory();
   $('#tdForm').onsubmit = async (e) => {
     e.preventDefault();
     const body = ($('#tdText').value || '').trim(); if (!body) return;
@@ -2825,14 +2872,45 @@ function notifHref(n) {
 function paintNotifPanel() {
   const pop = $('#notifPop'); if (!pop) return;
   if (!S.notifs.length) { pop.innerHTML = '<div class="np-h"><span>الإشعارات<span class="np-live ' + (RT.state === 'SUBSCRIBED' ? 'on' : '') + '">لحظي</span></span></div><div class="np-empty">مفيش إشعارات لسه. لما حد يعمل منشن ليك هيظهر هنا.</div>'; return; }
-  pop.innerHTML = '<div class="np-h"><span>الإشعارات<span class="np-live ' + (RT.state === 'SUBSCRIBED' ? 'on' : '') + '">لحظي</span></span><span class="np-count">' + unreadCount() + ' جديد</span></div>' +
-    S.notifs.map(n => {
+  const onlyUnread = pop.dataset.filter === 'unread';
+  const list = onlyUnread ? S.notifs.filter(n => !n.read_at) : S.notifs;
+  const byProject = new Map();
+  list.forEach(n => {
+    const p = (S.projects || []).find(x => x.id === n.project_id);
+    const key = p ? p.name : 'برّه المشاريع';
+    if (!byProject.has(key)) byProject.set(key, []);
+    byProject.get(key).push(n);
+  });
+  pop.innerHTML = '<div class="np-h"><span>الإشعارات<span class="np-live ' + (RT.state === 'SUBSCRIBED' ? 'on' : '') + '">لحظي</span></span>' +
+    '<span class="np-count">' + unreadCount() + ' جديد</span>' +
+    '<button class="np-all" id="npAll">علّم الكل مقروء</button></div>' +
+    '<div class="np-filter"><button data-npf="all" class="' + (onlyUnread ? '' : 'on') + '">الكل</button><button data-npf="unread" class="' + (onlyUnread ? 'on' : '') + '">غير مقروء</button></div>' +
+    (list.length ? [...byProject.entries()].map(([name, rows]) =>
+      '<div class="np-group"><div class="np-gt">' + esc(name) + '<span>' + rows.length + '</span></div>' +
+      rows.map(n => {
       const a = n.actor || {};
       return '<button class="np-row ' + (n.read_at ? '' : 'unread') + '" data-nid="' + n.id + '" data-href="' + esc(notifHref(n)) + '">' +
         '<span class="avatar sm ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span>' +
         '<span class="np-txt"><b>' + esc(a.display_name || 'النظام') + '</b> ' + esc(n.body || 'منشنك') + '<i>' + when(n.created_at) + '</i></span>' +
-        (n.read_at ? '' : '<span class="np-dot"></span>') + '</button>';
-    }).join('');
+        (n.read_at ? '' : '<span class="np-dot"></span>') + '</button>').join('') + '</div>').join('')
+      : '<div class="np-empty">مفيش حاجة غير مقروءة.</div>');
+  const all = pop.querySelector('#npAll');
+  if (all) all.onclick = async (e) => {
+    e.stopPropagation();
+    const now = new Date().toISOString();
+    const unread = (S.notifs || []).filter(n => !n.read_at);
+    unread.forEach(n => { n.read_at = now; });
+    paintBell(); paintNotifPanel();
+    for (const n of unread) {
+      api('/rest/v1/notifications?id=eq.' + n.id, { method: 'PATCH', body: JSON.stringify({ read_at: now }) }).catch(() => { });
+    }
+    toast('اتعلّم ' + unread.length + ' إشعار كمقروء');
+  };
+  pop.querySelectorAll('[data-npf]').forEach(b => b.onclick = (e) => {
+    e.stopPropagation();
+    pop.dataset.filter = b.dataset.npf;
+    paintNotifPanel();
+  });
   pop.querySelectorAll('[data-nid]').forEach(btn => btn.onclick = async () => {
     const id = btn.dataset.nid, href = btn.dataset.href;
     const n = S.notifs.find(x => x.id === id);
