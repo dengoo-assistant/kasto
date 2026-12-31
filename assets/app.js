@@ -234,7 +234,8 @@ function renderCanvasTab(v) {
 /* ---------- live panel ---------- */
 function livePanel() {
   const p = el('aside', 'live');
-  p.innerHTML = '<div class="live-h"><h3>النشاط المباشر</h3><span class="live-state"><span class="dot"></span>Live</span></div><div class="live-list" id="liveList"></div>';
+  p.innerHTML = '<div class="live-h"><h3>النشاط المباشر</h3><span class="live-state"><span class="dot"></span>Live</span>' +
+    '<button class="live-close" id="liveClose" aria-label="اقفل" type="button">×</button></div><div class="live-list" id="liveList"></div>';
   return p;
 }
 
@@ -249,6 +250,8 @@ function mountLive(panel) {
     CANVAS._fab = fab;
   }
   panel.querySelector('.live-h').onclick = () => { if (window.innerWidth <= 1080) panel.classList.remove('open'); };
+  const lc = panel.querySelector('#liveClose');
+  if (lc) lc.onclick = (e) => { e.stopPropagation(); panel.classList.remove('open'); };
 }
 
 function paintLiveList(list) {
@@ -318,7 +321,7 @@ function renderMembersTab(v) {
   S.members.forEach(m => {
     const c = el('div', 'card');
     c.innerHTML = '<div class="row"><span class="avatar lg ' + (m.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(m.display_name)) + '</span>' +
-      '<div style="flex:1"><div style="font-weight:600">' + esc(m.display_name) + '</div><div class="muted" style="font-size:12.5px">@' + esc(m.handle) + '</div></div>' +
+      '<div style="flex:1"><div style="font-weight:600">' + esc(m.display_name) + '</div><div class="muted" style="font-size:12.5px"><span class="handle">@' + esc(m.handle) + '</span></div></div>' +
       '<span class="badge ' + (m.kind === 'agent' ? 'warn' : 'info') + '">' + (m.kind === 'agent' ? 'وكيل' : roleLabel(m.role)) + '</span></div>';
     g.append(c);
   });
@@ -359,7 +362,7 @@ function renderAgents(v) {
   S.agents.forEach(a => {
     const row = el('div', 'item-card');
     row.innerHTML = '<div class="row"><span class="avatar agent lg">' + esc(initials(a.display_name)) + '</span>' +
-      '<div style="flex:1"><b>' + esc(a.display_name) + '</b><div class="muted" style="font-size:12px">@' + esc(a.handle) + '</div></div><span class="badge warn">وكيل</span></div>';
+      '<div style="flex:1"><b>' + esc(a.display_name) + '</b><div class="muted" style="font-size:12px"><span class="handle">@' + esc(a.handle) + '</span></div></div><span class="badge warn">وكيل</span></div>';
     list.append(row);
   });
   wrap.append(list);

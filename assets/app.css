@@ -377,3 +377,22 @@ pre{background:#F7F5FF;border:1px solid var(--line);border-radius:10px;padding:1
   .side{padding-top:calc(18px + env(safe-area-inset-top));padding-bottom:calc(14px + env(safe-area-inset-bottom))}
   .auth{padding-top:env(safe-area-inset-top)}
 }
+
+@media(max-width:900px){
+  .icobtn{flex:none}
+  .search{min-height:44px}
+  .search input{min-height:22px}
+  .tabs-switch .tab{min-height:44px}
+  input,select{min-height:44px}
+  .btn.sm{min-height:44px}
+  .pill{min-height:44px}
+  .auth-card .fine{font-size:12px}
+  #magicBtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;width:100%}
+  .live-close{display:grid;place-items:center;width:32px;height:32px;border-radius:9px;border:0;background:rgba(255,255,255,.08);color:#fff;font-size:17px;line-height:1;cursor:pointer;flex:none}
+  .handle{direction:ltr;unicode-bidi:isolate;display:inline-block}
+}
+
+@media(max-width:900px){
+  .btn.invite{min-width:44px}
+  .live-close{width:44px;height:44px;font-size:20px}
+}
