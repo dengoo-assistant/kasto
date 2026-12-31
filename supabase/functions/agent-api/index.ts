@@ -14,10 +14,10 @@ const CORS = {
   "access-control-allow-methods": "GET, POST, PATCH, PUT, DELETE, OPTIONS",
   "access-control-max-age": "86400",
 };
-const json = (body: unknown, status = 200) =>
+const json = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body, null, 2), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", ...CORS },
+    headers: { "content-type": "application/json; charset=utf-8", ...CORS, ...extra },
   });
 const md = (body: string, status = 200) =>
   new Response(body, {
@@ -86,7 +86,7 @@ function taskBrief(t: any, project: any, item: any, deliveryId?: string | null) 
       : "",
     ``,
     `## How to answer`,
-    `- Comment:  POST /agent-api/tasks/${t.id}/comment  {"body":"..."}`,
+    `- Comment:  POST /agent-api/tasks/${t.id}/comment  {"body":"...","idempotency_key":"<optional unique id>"}`,
     `- Status:   POST /agent-api/tasks/${t.id}/status   {"status":"in_progress|blocked|review|done","note":"..."}`,
     deliveryId
       ? `- Ack:      POST /agent-api/ack {"delivery_id":${Number(deliveryId) || 0}}`
@@ -175,28 +175,48 @@ async function handle(req: Request) {
 
     if (parts[2] === "comment" && req.method === "POST") {
       if (!ctx.scopes.includes("comment")) return json({ error: "scope comment required" }, 403);
-      const { body: text } = await req.json().catch(() => ({ body: "" }));
+      const body = await req.json().catch(() => ({ body: "" }));
+      const text = body?.body;
       if (!text) return json({ error: "body required" }, 400);
+      const idem = await replayIfSeen(req, body, ctx.agentId, taskId);
+      if (idem.seen) return json(idem.response, 200, { "idempotent-replayed": "true" });
       const { data } = await db.from("task_events").insert({
-        task_id: taskId, actor_id: ctx.agentId, type: "comment", payload: { body: text },
+        task_id: taskId, actor_id: ctx.agentId, type: "comment",
+        payload: { body: text, ...(idem.key ? { idempotency_key: idem.key } : {}) },
       }).select("id, created_at").single();
-      return json({ ok: true, comment: data });
+      const response = { ok: true, comment: data };
+      if (idem.key && data) {
+        await db.from("task_events")
+          .update({ payload: { body: text, idempotency_key: idem.key, response } })
+          .eq("id", data.id);
+      }
+      return json(response);
     }
 
     if (parts[2] === "status" && req.method === "POST") {
       if (!ctx.scopes.includes("status")) return json({ error: "scope status required" }, 403);
-      const { status, note } = await req.json().catch(() => ({ status: "", note: "" }));
+      const body = await req.json().catch(() => ({ status: "", note: "" }));
+      const { status, note } = body || {};
       const allowed = ["open", "in_progress", "blocked", "review", "done"];
       if (!allowed.includes(status)) return json({ error: `status must be one of ${allowed.join(", ")}` }, 400);
+      const idem = await replayIfSeen(req, body, ctx.agentId, taskId);
+      if (idem.seen) return json(idem.response, 200, { "idempotent-replayed": "true" });
       await db.from("tasks").update({
         status,
         updated_at: new Date().toISOString(),
         done_at: status === "done" ? new Date().toISOString() : null,
       }).eq("id", taskId);
-      await db.from("task_events").insert({
-        task_id: taskId, actor_id: ctx.agentId, type: "status", payload: { status, note: note ?? "" },
-      });
-      return json({ ok: true, status });
+      const response = { ok: true, status };
+      const { data: ev } = await db.from("task_events").insert({
+        task_id: taskId, actor_id: ctx.agentId, type: "status",
+        payload: { status, note: note ?? "", ...(idem.key ? { idempotency_key: idem.key, response } : {}) },
+      }).select("id").maybeSingle();
+      if (idem.key && ev) {
+        await db.from("task_events")
+          .update({ payload: { status, note: note ?? "", idempotency_key: idem.key, response } })
+          .eq("id", (ev as any).id);
+      }
+      return json(response);
     }
   }
 
@@ -242,6 +262,22 @@ async function tryWebhook(url: string, secret: string | null, payload: any, deli
   } catch (e) {
     return { ok: false, status: 0, error: String(e) };
   } finally { clearTimeout(t); }
+}
+
+/* a worker that lost the connection may retry a write it already made:
+   the same key from the same agent returns the first answer and writes nothing */
+async function replayIfSeen(req: Request, body: any, agentId: string, taskId: string) {
+  const key = String(req.headers.get("idempotency-key") || (body && body.idempotency_key) || "").trim().slice(0, 120);
+  if (!key) return { seen: false as const, key: null };
+  const { data } = await db.from("task_events")
+    .select("id, payload")
+    .eq("actor_id", agentId)
+    .eq("task_id", taskId)
+    .eq("payload->>idempotency_key", key)
+    .limit(1)
+    .maybeSingle();
+  if (data) return { seen: true as const, key, response: (data as any).payload?.response ?? { ok: true, replayed: true } };
+  return { seen: false as const, key };
 }
 
 async function dispatchTask(taskId: string) {

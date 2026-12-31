@@ -89,6 +89,7 @@ const CANVAS = {
     S.tasks.slice(0, 3).forEach(t => {
       const card = el('div', 'card-abs taskcard');
       card.dataset.kind = 'task';
+      card.dataset.task = t.id;
       const steps = (typeof LANG !== 'undefined' && LANG === 'en') ? ['Assigned', 'Active', 'Review', 'Done'] : ['اتكلّف', 'شغال', 'مراجعة', 'خلص'];
       const idx = { open: 0, in_progress: 1, blocked: 1, review: 2, done: 3 }[t.status] ?? 0;
       card.innerHTML = '<div class="cn-head">' + icon('check') + '<span class="t-title">' + esc(t.title) + '</span></div>' +
@@ -448,6 +449,33 @@ const CANVAS = {
     this.animateTo(z, { x: Math.round(x), y: Math.round(y) });
   },
 
+  /* spotlight: frame the cards that belong to one person, in the middle of the board */
+  focusOn(taskIds) {
+    if (!this.wrap || !this.layer || !taskIds || !taskIds.length) return false;
+    const want = new Set(taskIds.filter(Boolean));
+    if (!want.size) return false;
+    const cards = [...this.layer.querySelectorAll('.card-abs[data-task]')]
+      .filter(c => want.has(c.dataset.task));
+    if (!cards.length) return false;
+    const wrapR = this.wrap.getBoundingClientRect();
+    const z0 = this.zoom || 1;
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    cards.forEach(c => {
+      const r = c.getBoundingClientRect();
+      const lx = (r.left - wrapR.left - this.pan.x) / z0;
+      const ly = (r.top - wrapR.top - this.pan.y) / z0;
+      x1 = Math.min(x1, lx); y1 = Math.min(y1, ly);
+      x2 = Math.max(x2, lx + r.width / z0); y2 = Math.max(y2, ly + r.height / z0);
+    });
+    const W = this.wrap.clientWidth, H = this.wrap.clientHeight, m = 54;
+    const raw = Math.min((W - m * 2) / Math.max(1, x2 - x1), (H - m * 2) / Math.max(1, y2 - y1));
+    const z = Math.round(Math.max(ZMIN, Math.min(1.05, raw)) * 100) / 100;
+    const x = (W - (x2 - x1) * z) / 2 - x1 * z;
+    const y = (H - (y2 - y1) * z) / 2 - y1 * z;
+    this.animateTo(z, { x: Math.round(x), y: Math.round(y) });
+    return true;
+  },
+
   /* zoom around a focal point given in wrap-viewport pixels (default: center) */
   setZoom(z, fx, fy) {
     if (!this.wrap) return;
@@ -694,9 +722,12 @@ const CANVAS = {
     this.paintPeerActivity();
     if (!this.wrap) return;
     $$('.peer-cursor', this.wrap).forEach(g => g.remove());
+    const sp = (typeof S !== 'undefined' && S.spot) ? S.spot : null;
     this.peers.forEach(p => {
       if (p.cx == null) return;
-      const g = el('div', 'peer-cursor' + (p.kind === 'agent' ? ' agent' : ''));
+      // while following one person, everyone else steps back
+      const away = sp && p.id !== sp.id ? ' dim' : '';
+      const g = el('div', 'peer-cursor' + (p.kind === 'agent' ? ' agent' : '') + away);
       g.style.transform = 'translate(' + p.cx + 'px,' + p.cy + 'px)';
       g.innerHTML = this.cursorHTML(p.kind, p.name, p.act ? actLabel(p.act.t) : '');
       this.wrap.append(g);
@@ -720,7 +751,9 @@ const CANVAS = {
       if (!latest.has(key)) latest.set(key, f);
     });
     const wrapRect = this.wrap.getBoundingClientRect();
-    [...latest.entries()].slice(0, 2).forEach(([key, f], i) => {
+    const sp = (typeof S !== 'undefined' && S.spot) ? S.spot : null;
+    const picks = sp ? [...latest.entries()].filter(([, f]) => f.who && f.who.id === sp.id) : [...latest.entries()].slice(0, 2);
+    picks.forEach(([key, f], i) => {
       const verb = f.kind === 'note' ? 'بيكتب' : f.kind === 'reply' ? 'بيرد' : f.kind === 'task' ? 'على تاسك' : 'بيشتغل';
       // only ever park on a card that is really on the board, never on a made-up spot
       const card = this.cardForFeed(f);

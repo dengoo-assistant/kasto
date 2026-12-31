@@ -7,7 +7,8 @@ const S = {
   session: null, me: null, projects: [], project: null,
   items: [], tasks: [], members: [], agents: [], notes: [], feed: [],
   notifs: [], mentions: [],
-  view: 'home', tab: 'canvas', counts: {}, joinState: null
+  view: 'home', tab: 'canvas', counts: {}, joinState: null,
+  spot: null
 };
 
 /* ---------- helpers ---------- */
@@ -32,6 +33,78 @@ function avatarHTML(p, size) {
   const style = agent ? '' : ' style="--h:' + personHue(name) + '"';
   return '<span class="' + cls + '"' + style + ' title="' + esc(name) + '">' + esc(initials(name)) + '</span>';
 }
+/* ---------- spotlight: follow one person's work on the board ---------- */
+function spotGet() { try { return JSON.parse(localStorage.getItem('kasto_spot') || 'null'); } catch { return null; } }
+function spotSet(s) {
+  S.spot = s;
+  try { if (s) localStorage.setItem('kasto_spot', JSON.stringify(s)); else localStorage.removeItem('kasto_spot'); } catch { }
+}
+function startSpot(m) {
+  spotSet({ id: m.id, name: m.display_name, handle: m.handle, kind: m.kind || 'human' });
+  S.tab = 'canvas';
+  const base = '#/p/' + (S.project ? S.project.slug : '');
+  history.replaceState(null, '', base);
+  render();
+  toast('بتتبّع ' + (m.display_name || '') + ' دلوقتي');
+}
+function stopSpot() { spotSet(null); render(); }
+
+function relAgo(iso) {
+  const t = iso ? new Date(iso).getTime() : 0;
+  if (!t) return '';
+  const m = Math.round((Date.now() - t) / 60000);
+  if (m < 1) return 'دلوقتي';
+  if (m < 60) return 'قبل ' + m + ' دقيقة';
+  const h = Math.round(m / 60);
+  if (h < 24) return 'قبل ' + h + ' ساعة';
+  return 'قبل ' + Math.round(h / 24) + ' يوم';
+}
+
+/* the live line: what this person is doing right now, from their real activity */
+function spotNowText(s) {
+  const peers = [...(CANVAS.peers || new Map()).values()].filter(Boolean);
+  const on = peers.some(p => p && p.id === s.id);
+  const f = (S.feed || []).find(x => x && x.who && x.who.id === s.id);
+  const age = f && f.at ? (Date.now() - new Date(f.at).getTime()) : Infinity;
+  if (f && age < 6 * 3600000) {
+    const what = f.kind === 'note' ? 'بيكتب نوت' : f.kind === 'reply' ? 'بيرد على كومنت' : f.kind === 'task' ? 'شغّال على تاسك' : 'بيتحرّك في المشروع';
+    const where = f.item_title ? ' على «' + f.item_title + '»' : '';
+    return { text: what + where + ' · ' + relAgo(f.at), live: true };
+  }
+  if (on) return { text: s.kind === 'agent' ? 'متصل ومستني شغل' : 'متصل دلوقتي', live: true };
+  return { text: 'مش متصل دلوقتي', live: false };
+}
+
+function spotBar() {
+  const s = S.spot; if (!s) return null;
+  const m = (S.members || []).find(x => x.id === s.id) || s;
+  const bar = el('div', 'spot-bar');
+  bar.innerHTML =
+    '<div class="sb-who">' + avatarHTML(m, 'lg') +
+    '<div class="sb-id"><div class="sb-name">' + esc(m.display_name || s.name) + (s.kind === 'agent' ? ' <span class="live-ai">AI</span>' : '') +
+    '</div><div class="sb-now" id="spotNow"><span class="sb-dot"></span>…</div></div></div>' +
+    '<div class="sb-tasks" id="spotTasks"></div>' +
+    '<button class="sb-x" id="spotStop" type="button" aria-label="قف التتبّع"><span>قف التتبّع</span>×</button>';
+  bar.querySelector('#spotStop').onclick = stopSpot;
+  return bar;
+}
+
+function paintSpot() {
+  const s = S.spot; if (!s) return;
+  const nowEl = document.getElementById('spotNow');
+  const host = document.getElementById('spotTasks');
+  if (!nowEl) return;
+  const st = spotNowText(s);
+  nowEl.innerHTML = '<span class="sb-dot' + (st.live ? ' on' : '') + '"></span>' + esc(st.text);
+  if (!host) return;
+  const mine = (S.tasks || []).filter(t => (t.assignee_id || (t.assignee && t.assignee.id)) === s.id);
+  const open = mine.filter(t => t.status !== 'done');
+  const done = mine.length - open.length;
+  host.innerHTML = '<span class="sb-count"><b>' + open.length + '</b> مفتوحة · ' + done + ' خلصت</span>' +
+    open.slice(0, 3).map(t => '<span class="sb-chip" title="' + esc(t.title) + '">' + esc(t.title) + '</span>').join('') +
+    (open.length > 3 ? '<span class="sb-more">+' + (open.length - 3) + '</span>' : '');
+}
+
 /* any avatar rendered elsewhere still gets its own colour */
 function paintAvatarHues(root) {
   (root || document).querySelectorAll('.avatar:not(.agent),.av:not(.agent)').forEach(el => {
@@ -527,12 +600,26 @@ function renderProject(v) {
 
 function renderCanvasTab(v) {
   const body = el('div', 'proj-body board');
+  if (!S.spot) S.spot = spotGet();
+  const bar = spotBar();
+  if (bar) { body.classList.add('spotting'); body.append(bar); }
   const cw = el('div', 'canvas-wrap'); cw.id = 'canvasWrap';
   body.append(cw);
   body.append(livePanel());
   v.append(body);
   CANVAS.mount(cw);
   mountLive(body.querySelector('.live'));
+  clearInterval(window._spotTick);
+  if (S.spot) {
+    // following someone frames their cards instead of the whole board
+    const frame = () => {
+      try { CANVAS.fit(); CANVAS.paintZoom(); CANVAS.paintAgentWork(); } catch { }
+    };
+    requestAnimationFrame(frame);
+    setTimeout(frame, 180);
+    paintSpot();
+    window._spotTick = setInterval(() => { if (auth_hidden()) { try { paintSpot(); } catch { } } }, 5000);
+  }
 }
 
 /* ---------- live panel ---------- */
@@ -1044,6 +1131,7 @@ function renderMembersTab(v) {
       '<div style="flex:1"><div style="font-weight:600">' + esc(m.display_name) + (m.kind === 'agent' ? ' <span class="live-ai">AI</span>' : '') + '</div>' +
       '<div class="muted" style="font-size:12.5px"><span class="handle">@' + esc(m.handle) + '</span>' + (on ? ' · <span class="on-txt">أونلاين</span>' : '') + '</div></div>' +
       '<span class="badge ' + (m.kind === 'agent' ? 'warn' : 'info') + '">' + (m.kind === 'agent' ? 'وكيل' : roleLabel(m.role)) + '</span>' +
+      '<button class="btn ghost sm spot-btn" data-spot="' + m.id + '" title="اتبع شغل ' + esc(m.display_name) + '">تتبّع</button>' +
       (m.kind === 'agent' ? '<button class="btn ghost sm danger" data-del-agent="' + m.id + '" title="احذف الوكيل">حذف</button>' : '') + '</div>';
     return c;
   };
@@ -1062,6 +1150,10 @@ function renderMembersTab(v) {
   g.append(group('الوكلاء', 'بيشتغلوا بمفتاح API', agents, 'g-agents'));
   if (!S.members.length) g.innerHTML = '<div class="empty"><h3>لسه لوحدك</h3><p>ابعت دعوة أو ضيف وكيل.</p></div>';
   g.querySelectorAll('[data-del-agent]').forEach(b => b.onclick = () => deleteAgent(b));
+  g.querySelectorAll('[data-spot]').forEach(b => b.onclick = () => {
+    const m = S.members.find(x => x.id === b.dataset.spot);
+    if (m) startSpot(m);
+  });
   wrap.append(g);
   const invWrap = el('div', 'pad');
   invWrap.innerHTML = '<div class="spread" style="margin:6px 0 10px"><h2 style="font-size:15px">الدعوات</h2><span class="muted" style="font-size:12px">اللينك بيشتغل مرة واحدة</span></div><div id="invitesHost"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>';
