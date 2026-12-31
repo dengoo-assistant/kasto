@@ -272,7 +272,7 @@ html[dir="rtl"] .toolbar{inset-inline-start:auto;inset-inline-end:16px}
   .live.open{transform:none}
   .live-h{cursor:pointer;flex:none;position:relative}
   .live-h::after{content:"";position:absolute;top:5px;inset-inline:0;margin:auto;width:42px;height:4px;border-radius:999px;background:rgba(255,255,255,.22)}
-  .sheet-fab{position:fixed;inset-inline-end:16px;bottom:84px;z-index:55;display:inline-flex;align-items:center;gap:7px;background:var(--panel);color:#fff;border:0;border-radius:999px;padding:10px 15px;font-size:13px;font-weight:600;box-shadow:0 10px 26px rgba(20,18,31,.3)}
+  .sheet-fab{display:none;position:fixed;inset-inline-end:16px;bottom:84px;z-index:55;display:inline-flex;align-items:center;gap:7px;background:var(--panel);color:#fff;border:0;border-radius:999px;padding:10px 15px;font-size:13px;font-weight:600;box-shadow:0 10px 26px rgba(20,18,31,.3)}
 }
 
 /* ---------- generic content views ---------- */
@@ -609,3 +609,9 @@ html[data-theme="dark"] .due-row input[type=date]{background:var(--surface-2);co
 html[data-theme="dark"] .inv-row{background:var(--surface-2)}
 html[data-theme="dark"] .inv-st.live{background:rgba(34,168,102,.2);color:#6FDCA5}
 html[data-theme="dark"] .btn.danger{color:#FF9A94}
+
+/* the live sheet control must never disappear: base rule hides it on desktop, the
+   narrow-screen block above turns it on */
+.sheet-fab{display:none}
+.sheet-fab .fab-dot{width:7px;height:7px;border-radius:50%;background:#34D399;box-shadow:0 0 0 3px rgba(52,211,153,.22)}
+@media(max-width:1080px){.sheet-fab{display:inline-flex}}

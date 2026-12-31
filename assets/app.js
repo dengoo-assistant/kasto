@@ -168,6 +168,7 @@ function paintShell() {
 /* ---------- views ---------- */
 function render() {
   paintShell();
+  setTimeout(ensureLiveFab, 0);
   const v = $('#view'); v.innerHTML = '';
   if (S.view === 'home') return S.project ? renderProject(v) : renderProjectsHome(v);
   if (S.view === 'projects') return renderProjectsHome(v);
@@ -250,18 +251,27 @@ function livePanel() {
   return p;
 }
 
+/* the live panel is a bottom sheet on narrow screens; it needs a control that is always there */
+function ensureLiveFab() {
+  const panel = document.querySelector('.live');
+  const old = document.querySelector('.sheet-fab');
+  if (!panel) { if (old) old.remove(); return; }
+  if (old) return;
+  const fab = el('button', 'sheet-fab', '<span class="fab-dot"></span>النشاط المباشر');
+  fab.setAttribute('aria-label', 'النشاط المباشر');
+  fab.onclick = () => {
+    const open = panel.classList.toggle('open');
+    fab.setAttribute('aria-expanded', open ? 'true' : 'false');
+  };
+  $('#app').append(fab);
+  CANVAS._fab = fab;
+}
+
 function mountLive(panel) {
   if (!panel) return;
   const list = panel.querySelector('#liveList');
   paintLiveList(list);
-  const oldFab = document.querySelector('.sheet-fab');
-  if (oldFab) oldFab.remove();
-  if (window.innerWidth <= 1080) {
-    const fab = el('button', 'sheet-fab', 'النشاط المباشر');
-    fab.onclick = () => panel.classList.toggle('open');
-    $('#app').append(fab);
-    CANVAS._fab = fab;
-  }
+  ensureLiveFab();
   panel.querySelector('.live-h').onclick = () => { if (window.innerWidth <= 1080) panel.classList.remove('open'); };
   const lc = panel.querySelector('#liveClose');
   if (lc) lc.onclick = (e) => { e.stopPropagation(); panel.classList.remove('open'); };
@@ -1294,6 +1304,8 @@ async function route() {
   startRealtime();
   // safety net only: the socket delivers instantly, this covers a slept tab or a dropped connection
   setInterval(() => { if (document.visibilityState === 'visible' && S.me) { if (RT.state !== 'SUBSCRIBED') startRealtime(); loadNotifs(); } }, 120000);
+  let rtResize = 0;
+  window.addEventListener('resize', () => { clearTimeout(rtResize); rtResize = setTimeout(ensureLiveFab, 150); });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible' || !S.me) return;
     if (RT.state !== 'SUBSCRIBED') startRealtime();
