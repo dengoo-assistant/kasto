@@ -339,7 +339,12 @@ function renderMembersTab(v) {
     g.append(c);
   });
   if (!S.members.length) g.innerHTML = '<div class="empty"><h3>لسه لوحدك</h3><p>ابعت دعوة أو ضيف وكيل.</p></div>';
-  wrap.append(g); v.append(wrap);
+  wrap.append(g);
+  const invWrap = el('div', 'pad');
+  invWrap.innerHTML = '<div class="spread" style="margin:6px 0 10px"><h2 style="font-size:15px">الدعوات</h2><span class="muted" style="font-size:12px">اللينك بيشتغل مرة واحدة</span></div><div id="invitesHost"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>';
+  v.append(invWrap);
+  loadInvites(invWrap.querySelector('#invitesHost'));
+  v.append(wrap);
 }
 const roleLabel = (r) => ({ owner: 'مالك', admin: 'أدمن', reviewer: 'مراجع', viewer: 'مشاهد' }[r] || r);
 
@@ -759,25 +764,87 @@ async function notifyAgent(taskId) {
   } catch { /* the DB trigger is the safety net */ }
 }
 
+/* ---------- invites: email, resend, cancel ---------- */
+function inviteLink(token) { return location.origin + location.pathname + '#/join/' + token; }
+function inviteMailto(email, link, projectName) {
+  const subject = 'دعوة لمراجعة «' + (projectName || 'مشروع') + '» على Kasto';
+  const body = 'أهلًا،\n\nعزمتك تراجع معانا «' + (projectName || 'المشروع') + '» على Kasto — مساحة واحدة فيها البنود والتعليقات والملفات.\n\n' +
+    'ادخل من اللينك ده (بيشتغل مرة واحدة):\n' + link + '\n\nلو اللينك مبشتغلش، قوللي وأنا أبعتلك واحد جديد.';
+  return 'mailto:' + encodeURIComponent(email || '') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+}
+async function makeInvite({ role, label, email }) {
+  const token = crypto.randomUUID().replace(/-/g, '');
+  const enc = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  const hash = [...new Uint8Array(enc)].map(b => b.toString(16).padStart(2, '0')).join('');
+  await api('/rest/v1/invites', { method: 'POST', body: JSON.stringify([{ project_id: S.project.id, kind: 'human', role, token_hash: hash, label: label || null, email: email || null, created_by: S.me.id }]) });
+  return inviteLink(token);
+}
+function inviteState(iv) {
+  if (iv.revoked_at) return { k: 'off', t: 'ملغية' };
+  if (iv.accepted_at || iv.used_count >= iv.max_uses) return { k: 'used', t: 'اتستخدمت' };
+  if (new Date(iv.expires_at) < new Date()) return { k: 'exp', t: 'منتهية' };
+  return { k: 'live', t: 'مفتوحة' };
+}
+async function loadInvites(host) {
+  if (!host || !S.project) return;
+  let rows = [];
+  try { rows = await api('/rest/v1/invites?select=*&project_id=eq.' + S.project.id + '&order=created_at.desc&limit=12') || []; } catch { }
+  if (!host.isConnected) return;
+  if (!rows.length) { host.innerHTML = '<div class="muted" style="font-size:13px">مفيش دعوات لسه.</div>'; return; }
+  host.innerHTML = rows.map(iv => {
+    const st = inviteState(iv);
+    const who = iv.email || iv.label || 'دعوة بدون اسم';
+    return '<div class="inv-row"><span class="inv-who"><b>' + esc(who) + '</b><i>' + esc(roleLabel(iv.role)) + ' · ' + when(iv.created_at) + '</i></span>' +
+      '<span class="inv-st ' + st.k + '">' + st.t + '</span>' +
+      '<span class="inv-act">' +
+        (st.k === 'live' ? '<button class="btn ghost sm" data-resend="' + iv.id + '">إعادة إرسال</button><button class="btn ghost sm danger" data-cancel="' + iv.id + '">إلغاء</button>' : '') +
+      '</span></div>';
+  }).join('');
+  host.querySelectorAll('[data-cancel]').forEach(b => b.onclick = async () => {
+    const iv = rows.find(x => x.id === b.dataset.cancel); if (!iv) return;
+    b.disabled = true;
+    try {
+      await api('/rest/v1/invites?id=eq.' + iv.id, { method: 'PATCH', body: JSON.stringify({ revoked_at: new Date().toISOString(), expires_at: new Date().toISOString() }) });
+      toast('الدعوة اتلغت');
+      loadInvites(host);
+    } catch (e) { toast('مش اتنفذ: ' + e.message); b.disabled = false; }
+  });
+  host.querySelectorAll('[data-resend]').forEach(b => b.onclick = async () => {
+    const iv = rows.find(x => x.id === b.dataset.resend); if (!iv) return;
+    b.disabled = true;
+    try {
+      const link = await makeInvite({ role: iv.role, label: iv.label, email: iv.email });
+      await api('/rest/v1/invites?id=eq.' + iv.id, { method: 'PATCH', body: JSON.stringify({ revoked_at: new Date().toISOString(), expires_at: new Date().toISOString() }) });
+      loadInvites(host);
+      if (iv.email) { location.href = inviteMailto(iv.email, link, S.project && S.project.name); toast('فتحتلك رسالة جاهزة على ' + iv.email); }
+      else { openModal('<h2>لينك جديد</h2><p class="muted">الدعوة القديمة اتلغت. ابعت اللينك ده:</p><pre>' + esc(link) + '</pre><div class="actions"><button class="btn" id="copy2">نسخ</button><button class="btn ghost" id="done2">تم</button></div>'); $('#copy2').onclick = () => { navigator.clipboard.writeText(link); toast('اتنسخ'); }; $('#done2').onclick = closeModal; }
+    } catch (e) { toast('مش اتعمل: ' + e.message); b.disabled = false; }
+  });
+}
+
 function modalInvite() {
   if (!S.project) return toast('افتح مشروع الأول');
   openModal('<h2>دعوة</h2><div class="form-grid">' +
+    '<label>إيميل الشخص (اختياري)<input id="iEmail" type="email" placeholder="name@example.com" dir="ltr"></label>' +
     '<label>الاسم/الوصف (اختياري)<input id="iLabel" placeholder="مثال: شهوده — مراجع"></label>' +
     '<label>الدور<select id="iRole"><option value="reviewer">مراجع</option><option value="admin">أدمن</option><option value="viewer">مشاهد</option></select></label>' +
-    '<p class="muted">اللينك بيشتغل مرة واحدة، وصالح ٧ أيام.</p>' +
-    '</div><div class="actions"><button class="btn primary" id="iSave">اعمل اللينك</button><button class="btn ghost" id="iCancel">إلغاء</button></div>');
+    '<p class="muted">اللينك بيشتغل مرة واحدة، وصالح ٧ أيام. لو كتبت إيميل، هنجهزلك رسالة جاهزة تبعتها من بريدك.</p>' +
+    '</div><div class="actions"><button class="btn primary" id="iSave">اعمل الدعوة</button><button class="btn ghost" id="iCancel">إلغاء</button></div>');
   $('#iCancel').onclick = closeModal;
   $('#iSave').onclick = async () => {
-    const token = crypto.randomUUID().replace(/-/g, '');
-    const enc = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
-    const hash = [...new Uint8Array(enc)].map(b => b.toString(16).padStart(2, '0')).join('');
+    const email = ($('#iEmail').value || '').trim();
+    const label = ($('#iLabel').value || '').trim();
+    const role = $('#iRole').value;
+    const btn = $('#iSave'); btn.disabled = true;
     try {
-      await api('/rest/v1/invites', { method: 'POST', body: JSON.stringify([{ project_id: S.project.id, kind: 'human', role: $('#iRole').value, token_hash: hash, label: $('#iLabel').value || null, created_by: S.me.id }]) });
-      const link = location.origin + location.pathname + '#/join/' + token;
-      openModal('<h2>لينك الدعوة</h2><p class="muted">ابعت اللينك ده للي عايز تدعوه:</p><pre>' + esc(link) + '</pre><div class="actions"><button class="btn" id="copy">نسخ</button><button class="btn ghost" id="done">تم</button></div>');
+      const link = await makeInvite({ role, label, email });
+      openModal('<h2>الدعوة جاهزة</h2><p class="muted">' + (email ? 'ابعت الرسالة الجاهزة لـ ' + esc(email) + '، أو انسخ اللينك.' : 'ابعت اللينك ده للي عايز تدعوه:') + '</p><pre>' + esc(link) + '</pre>' +
+        '<div class="actions">' + (email ? '<button class="btn primary" id="mail">ابعت بالإيميل</button>' : '') +
+        '<button class="btn" id="copy">نسخ اللينك</button><button class="btn ghost" id="done">تم</button></div>');
+      if (email) $('#mail').onclick = () => { location.href = inviteMailto(email, link, S.project && S.project.name); toast('فتحتلك رسالة جاهزة على ' + email); };
       $('#copy').onclick = () => { navigator.clipboard.writeText(link); toast('اتنسخ'); };
-      $('#done').onclick = closeModal;
-    } catch (e) { toast('مش اتعمل: ' + e.message); }
+      $('#done').onclick = () => { closeModal(); const h = $('#invitesHost'); if (h) loadInvites(h); };
+    } catch (e) { toast('مش اتعمل: ' + e.message); btn.disabled = false; }
   };
 }
 

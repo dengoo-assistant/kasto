@@ -594,3 +594,18 @@ html[data-theme="dark"] .due-row input[type=date]{background:var(--surface-2);co
 .audit .aud-tx{font-size:12.5px;color:var(--ink-2);line-height:1.6}
 .audit .aud-tx b{color:var(--ink);font-weight:600}
 .audit .aud-tx i{display:block;font-style:normal;font-size:11px;color:var(--ink-3)}
+
+/* invites */
+.inv-row{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-m);background:var(--surface);margin-bottom:8px;flex-wrap:wrap}
+.inv-who{display:flex;flex-direction:column;min-width:0;flex:1}
+.inv-who b{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inv-who i{font-style:normal;font-size:11.5px;color:var(--ink-3)}
+.inv-st{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--bg-2);color:var(--ink-2)}
+.inv-st.live{background:rgba(34,168,102,.14);color:#1E8E58}
+.inv-st.off,.inv-st.exp{background:rgba(232,74,74,.12);color:#C8342E}
+.inv-st.used{background:rgba(108,92,231,.12);color:var(--agent)}
+.inv-act{display:flex;gap:6px}
+.btn.danger{color:#C8342E}
+html[data-theme="dark"] .inv-row{background:var(--surface-2)}
+html[data-theme="dark"] .inv-st.live{background:rgba(34,168,102,.2);color:#6FDCA5}
+html[data-theme="dark"] .btn.danger{color:#FF9A94}
