@@ -407,17 +407,11 @@ function paintShell() {
 /* ---------- views ---------- */
 // all six project tabs must be visible on a phone: measure real widths (fonts load late) and
 // drop to short labels only when the full set cannot fit
+// tabs are sized purely in CSS; this only decides whether the row may scroll as a fallback
 function fitProjectTabs() {
   const tabsEl = document.querySelector('#app .proj-tabs');
   if (!tabsEl) return;
-  const btns = [...tabsEl.querySelectorAll('button[data-short]')];
-  if (!btns.length) return;
-  btns.forEach(b => { b.textContent = b.dataset.full || b.textContent; });
-  tabsEl.style.overflowX = 'hidden';
-  if (tabsEl.scrollWidth > tabsEl.clientWidth + 2) {
-    btns.forEach(b => { b.textContent = b.dataset.short; });
-    if (tabsEl.scrollWidth > tabsEl.clientWidth + 2) tabsEl.style.overflowX = 'auto';
-  }
+  tabsEl.style.overflowX = tabsEl.scrollWidth > tabsEl.clientWidth + 2 ? 'auto' : 'hidden';
 }
 function render() {
   paintShell();
@@ -468,8 +462,8 @@ function renderProject(v) {
       '<span class="state-pill"><span class="dot"></span>' + (S.tab === 'canvas' ? 'شغال' : 'شغال') + '</span>' +
     '</div>' +
     '<div class="proj-tabs">' +
-      [['canvas', T('tab_canvas'), T('tab_canvas')], ['tasks', T('tab_tasks'), T('tab_tasks')], ['activity', T('tab_activity'), T('tab_activity_s')], ['fields', T('tab_fields'), T('tab_fields')], ['integrations', T('tab_integrations'), T('tab_integrations_s')], ['members', T('tab_members'), T('tab_members_s')]]
-        .map(([k, full, short]) => '<button data-tab="' + k + '" data-full="' + full + '" data-short="' + short + '" class="' + (S.tab === k ? 'on' : '') + '">' + full + '</button>').join('') +
+      [['canvas', T('tab_canvas')], ['tasks', T('tab_tasks')], ['activity', T('tab_activity')], ['fields', T('tab_fields')], ['integrations', T('tab_integrations')], ['members', T('tab_members')]]
+        .map(([k, l]) => '<button data-tab="' + k + '" class="' + (S.tab === k ? 'on' : '') + '">' + l + '</button>').join('') +
     '</div>';
   v.append(head);
   const tabsEl = head.querySelector('.proj-tabs');
