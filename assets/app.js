@@ -480,6 +480,85 @@ function paintItemsList() {
 
 function sevClass(sev) { return sev === 'عالي' ? 'bad' : sev === 'متوسط' ? 'warn' : sev === 'منخفض' ? 'ok' : ''; }
 
+/* ---------- attachments ---------- */
+const FILES = { cache: {}, signed: {} };
+async function loadFiles(itemId) {
+  try {
+    FILES.cache[itemId] = await api('/rest/v1/item_files?select=*&item_id=eq.' + itemId + '&order=created_at') || [];
+  } catch { FILES.cache[itemId] = FILES.cache[itemId] || []; }
+  return FILES.cache[itemId];
+}
+async function signedUrl(f) {
+  if (FILES.signed[f.path] && FILES.signed[f.path].exp > Date.now() + 60000) return FILES.signed[f.path].url;
+  const r = await api('/storage/v1/object/sign/item-files/' + f.path, { method: 'POST', body: JSON.stringify({ expiresIn: 3600 }) });
+  const url = CFG.url + '/storage/v1' + (r.signedURL || r.signedUrl || '');
+  FILES.signed[f.path] = { url, exp: Date.now() + 3300000 };
+  return url;
+}
+const isImg = (m) => /^image\//.test(m || '');
+const isPdf = (m) => /pdf/.test(m || '');
+const kb = (n) => !n ? '' : n > 1048576 ? (n / 1048576).toFixed(1) + ' م.ب' : Math.max(1, Math.round(n / 1024)) + ' ك.ب';
+function fileChip(f) {
+  const ic = isImg(f.mime) ? '🖼' : isPdf(f.mime) ? '📄' : '📎';
+  return '<button class="file-chip" data-file="' + f.id + '"><span class="fc-ic">' + ic + '</span><span class="fc-tx"><b>' + esc(f.name) + '</b><i>' + kb(f.size) + '</i></span></button>';
+}
+async function paintFiles(itemId, host) {
+  const rows = await loadFiles(itemId);
+  if (!host || !host.isConnected) return;
+  if (!rows.length) { host.innerHTML = '<div class="muted" style="font-size:13px">مفيش مرفقات على البند ده.</div>'; return; }
+  host.innerHTML = '<div class="files-grid">' + rows.map(f => isImg(f.mime)
+    ? '<button class="file-tile" data-file="' + f.id + '"><img alt="" data-thumb="' + esc(f.path) + '"><span>' + esc(f.name) + '</span></button>'
+    : fileChip(f)).join('') + '</div>';
+  rows.filter(f => isImg(f.mime)).forEach(async f => {
+    try {
+      const url = await signedUrl(f);
+      const img = host.querySelector('img[data-thumb="' + CSS.escape(f.path) + '"]');
+      if (img) img.src = url;
+    } catch { }
+  });
+  host.querySelectorAll('[data-file]').forEach(btn => btn.onclick = () => previewFile(rows.find(x => x.id === btn.dataset.file)));
+}
+async function previewFile(f) {
+  if (!f) return;
+  try {
+    const url = await signedUrl(f);
+    openModal('<div class="preview-h"><b>' + esc(f.name) + '</b><button class="btn ghost sm" id="pvClose">اقفل</button></div>' +
+      (isImg(f.mime) ? '<img class="preview-img" src="' + esc(url) + '" alt="">' :
+        isPdf(f.mime) ? '<iframe class="preview-pdf" src="' + esc(url) + '"></iframe>' :
+          '<div class="preview-none">النوع ده مش بيتعرض هنا. <a href="' + esc(url) + '" target="_blank" rel="noopener">افتحه في تاب جديد</a></div>'));
+    $('#pvClose').onclick = closeModal;
+  } catch (e) { toast('مش قادر أفتح المرفق: ' + e.message); }
+}
+async function uploadFiles(item, fileList) {
+  const files = [...fileList]; if (!files.length) return;
+  if (!S.me) return;
+  for (const file of files) {
+    try {
+      const safe = file.name.replace(/[^\w.\-\u0600-\u06FF]+/g, '_');
+      const path = item.project_id + '/' + item.id + '/' + Date.now() + '-' + safe;
+      const res = await fetch(CFG.url + '/storage/v1/object/item-files/' + path, {
+        method: 'POST',
+        headers: { apikey: CFG.anon, authorization: 'Bearer ' + S.session.access_token, 'content-type': file.type || 'application/octet-stream', 'x-upsert': 'false' },
+        body: file
+      });
+      if (!res.ok) throw new Error((await res.text()).slice(0, 120) || ('HTTP ' + res.status));
+      await api('/rest/v1/item_files', { method: 'POST', body: JSON.stringify([{ item_id: item.id, project_id: item.project_id, path, name: file.name, mime: file.type || '', size: file.size, uploaded_by: S.me.id }]) });
+    } catch (e) { toast('المرفق مش اترفع: ' + e.message); }
+  }
+  delete FILES.signed[item.id];
+  toast('تم رفع المرفقات');
+  paintItem(item.id);
+}
+async function deleteFile(f) {
+  if (!f) return;
+  try {
+    await api('/storage/v1/object/item-files/' + f.path, { method: 'DELETE' });
+    await api('/rest/v1/item_files?id=eq.' + f.id, { method: 'DELETE' });
+    toast('اتشال المرفق');
+    paintItem(f.item_id);
+  } catch (e) { toast('مش اتشال: ' + e.message); }
+}
+
 function paintItem(id) {
   ITEMS.sel = id;
   setMyAct({ t: 'reading', v: id });
@@ -498,11 +577,15 @@ function paintItem(id) {
       (i.cap ? '<dt>تعليق الصورة</dt><dd>' + esc(i.cap) + '</dd>' : '') +
     '</dl>' +
     (i.img ? '<a class="shot" href="' + esc(i.img) + '" target="_blank" rel="noopener"><img src="' + esc(i.img) + '" alt="" loading="lazy"></a>' : '') +
+    '<div class="files-head"><h4 style="font-size:13.5px;margin:0">المرفقات</h4><label class="btn ghost sm" style="cursor:pointer">+ ضيف مرفق<input type="file" id="fileInput" multiple hidden></label></div>' +
+    '<div id="filesHost" class="files-host"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>' +
     (ev.length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px">' + ev.map(e => '<a class="badge" href="' + esc(e.h) + '" target="_blank" rel="noopener">' + esc(e.t) + '</a>').join('') + '</div>' : '') +
     '<h4 style="font-size:13.5px;margin:14px 0 8px">النوتس (' + notes.length + ')</h4>' +
     (notes.length ? notes.map(noteCard).join('') : '<div class="muted" style="font-size:13px">مفيش نوت على البند ده.</div>') +
     '<form class="note-form" id="noteForm"><textarea id="noteText" rows="2" placeholder="اكتب نوت… (Ctrl+Enter يحفظ)"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">حفظ</button></form>';
   $('#backList').onclick = () => paintItemsList();
+  paintFiles(i.id, $('#filesHost'));
+  const fi = $('#fileInput'); if (fi) fi.onchange = (e) => uploadFiles(i, e.target.files);
   b.querySelectorAll('[data-set]').forEach(btn => btn.onclick = async () => {
     const st = btn.dataset.set;
     const next = st === 'لسه فيها مشكلة' ? 'جديد' : st;
