@@ -21,8 +21,9 @@ const CANVAS = {
     this.positions = this.readPositions();
     wrap.innerHTML = '';
     this.wires = el('svg', 'wires');
+    this.depWires = el('svg', 'wires dep-wires');
     this.layer = el('div', 'canvas');
-    wrap.append(this.wires, this.layer);
+    wrap.append(this.wires, this.layer, this.depWires);
     wrap.append(this.toolbar());
     this.pill = this.zoomPill();
     wrap.append(this.pill);
@@ -290,7 +291,14 @@ const CANVAS = {
         });
       }
     } catch { }
-    this.wires.innerHTML = (d ? '<path d="' + d + '"/>' : '') + (depD ? '<path class="dep" d="' + depD + '"/>' : '');
+    this.wires.innerHTML = d ? '<path d="' + d + '"/>' : '';
+    if (this.depWires) {
+      const dw = this.depWires;
+      dw.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+      dw.setAttribute('width', w); dw.setAttribute('height', h);
+      dw.style.width = w + 'px'; dw.style.height = h + 'px';
+      dw.innerHTML = depD ? '<path class="dep" d="' + depD + '"/>' : '';
+    }
   },
 
   /* ---------- interactions ---------- */
@@ -650,7 +658,7 @@ const CANVAS = {
     this.pan = this.isFlow() ? pan : this.clampPan(pan);
     if (reduce || this.isFlow()) { this.applyPan(); }
     else {
-      const nodes = [this.layer, this.wires].filter(Boolean);
+      const nodes = [this.layer, this.wires, this.depWires].filter(Boolean);
       nodes.forEach(n => { n.style.transition = 'transform .26s cubic-bezier(.22,.61,.36,1)'; });
       this.applyPan();
       clearTimeout(this._zt);
@@ -668,6 +676,7 @@ const CANVAS = {
       if (flow) { this.layer.style.transform = ''; this.layer.style.zoom = z === 1 ? '' : String(z); }
       else { this.layer.style.zoom = ''; this.layer.style.transform = 'translate(' + this.pan.x + 'px,' + this.pan.y + 'px) scale(' + z + ')'; }
     }
+    if (this.depWires) { this.depWires.style.transform = flow ? '' : 'translate(' + this.pan.x + 'px,' + this.pan.y + 'px) scale(' + z + ')'; }
     if (this.wires) {
       if (flow) { this.wires.style.transform = ''; this.wires.style.zoom = ''; }
       else { this.wires.style.zoom = ''; this.wires.style.transform = 'translate(' + this.pan.x + 'px,' + this.pan.y + 'px) scale(' + z + ')'; }
