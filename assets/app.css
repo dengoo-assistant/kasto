@@ -864,3 +864,6 @@ html[data-theme="dark"] .prio.p2{background:#403214;color:#F3C775}
   .proj-tabs{flex-wrap:wrap;overflow:visible;gap:6px;padding-bottom:8px}
   .proj-tabs button{flex:1 1 21%;text-align:center;padding:9px 4px;font-size:12.5px}
 }
+
+/* section header inside the item drawer */
+.sec-h{font-size:13.5px;margin:18px 0 10px;padding-top:14px;border-top:1px solid var(--line);color:var(--ink)}

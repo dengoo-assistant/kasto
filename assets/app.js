@@ -67,6 +67,7 @@ const EN = {
   'نسخ': 'Copy', 'تم': 'Done', 'إلغاء': 'Cancel', 'إنشاء': 'Create', 'رد': 'Reply',
   'قايمة': 'List', 'كانبان': 'Board', 'لحظي': 'live',
   'النشاط المباشر': 'Live activity', 'البنود': 'Items', 'الأعضاء': 'Members',
+  'بيانات البلاغ': 'Report details', 'شيك ليست': 'Checklist', 'تفاصيل البند': 'Item details',
   'مفيش نشاط بعد': 'No activity yet',
   'النوتس والردود والتاسكات بتظهر هنا أول ما تحصل.': 'Notes, replies and tasks show up here as they happen.',
   'مفيش بنود': 'No items', 'المشروع فاضي.': 'This project is empty.',
@@ -255,7 +256,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '112';
+const APP_V = '115';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -1517,6 +1518,14 @@ function reorderList(arr, fromId, toId, patchUrl) {
     .then(() => true).catch(err => { toast('مش اتحفظ: ' + err.message); return false; });
 }
 
+function factsHTML(i) {
+  return (i.screen ? '<dt>الشاشة</dt><dd>' + esc(i.screen) + '</dd>' : '') +
+    (i.did ? '<dt>اللي عملته</dt><dd>' + esc(i.did) + '</dd>' : '') +
+    (i.expect ? '<dt>المتوقع</dt><dd>' + esc(i.expect) + '</dd>' : '') +
+    (i.actual ? '<dt>اللي حصل</dt><dd>' + esc(i.actual) + '</dd>' : '') +
+    (i.cap ? '<dt>تعليق الصورة</dt><dd>' + esc(i.cap) + '</dd>' : '');
+}
+
 function paintItem(id) {
   ITEMS.sel = id;
   setMyAct({ t: 'reading', v: id });
@@ -1537,22 +1546,21 @@ function paintItem(id) {
     '<div class="due-row"><span class="due-lab">موعد التسليم</span><input type="date" id="dueInput" value="' + esc(i.due_at || '') + '">' + dueChip(i) + (i.due_at ? '<button class="btn ghost sm" id="dueClear">امسح</button>' : '') + '</div>' +
     '<div id="checkHost"></div>' +
     '<div class="retest-row"><button class="btn sm ok" data-set="اتحلت">اتحلت</button><button class="btn sm bad" data-set="لسه فيها مشكلة">لسه فيها مشكلة</button><button class="btn sm ghost" data-set="إعادة اختبار">إعادة اختبار</button></div>' +
-    '<dl class="facts">' +
-      (i.screen ? '<dt>الشاشة</dt><dd>' + esc(i.screen) + '</dd>' : '') +
-      (i.did ? '<dt>اللي عملته</dt><dd>' + esc(i.did) + '</dd>' : '') +
-      (i.expect ? '<dt>المتوقع</dt><dd>' + esc(i.expect) + '</dd>' : '') +
-      (i.actual ? '<dt>اللي حصل</dt><dd>' + esc(i.actual) + '</dd>' : '') +
-      (i.cap ? '<dt>تعليق الصورة</dt><dd>' + esc(i.cap) + '</dd>' : '') +
-    '</dl>' +
+    (factsHTML(i) ? '<h4 class="sec-h">بيانات البلاغ</h4><dl class="facts">' + factsHTML(i) + '</dl>' : '') +
     (i.img ? '<a class="shot" href="' + esc(i.img) + '" target="_blank" rel="noopener"><img src="' + esc(i.img) + '" alt="" loading="lazy"></a>' : '') +
     '<h4 style="font-size:13.5px;margin:16px 0 8px">السجل</h4><div id="auditHost"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>' +
     '<div class="files-head"><h4 style="font-size:13.5px;margin:0">المرفقات</h4><label class="btn ghost sm" style="cursor:pointer">+ ضيف مرفق<input type="file" id="fileInput" multiple hidden></label></div>' +
     '<div id="filesHost" class="files-host"><div class="muted" style="font-size:13px">بيتحمّل…</div></div>' +
     (ev.length ? '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px">' + ev.map(e => '<a class="badge" href="' + esc(e.h) + '" target="_blank" rel="noopener">' + esc(e.t) + '</a>').join('') + '</div>' : '') +
-    '<h4 style="font-size:13.5px;margin:14px 0 8px">التعليقات (' + notes.filter(n => !n.resolved_at).length + ' مفتوح · ' + notes.filter(n => n.resolved_at).length + ' محلول)</h4>' +
+    '<h4 style="font-size:13.5px;margin:14px 0 8px">' + (LANG === 'en'
+      ? 'Comments (' + notes.filter(n => !n.resolved_at).length + ' open · ' + notes.filter(n => n.resolved_at).length + ' resolved)'
+      : 'التعليقات (' + notes.filter(n => !n.resolved_at).length + ' مفتوح · ' + notes.filter(n => n.resolved_at).length + ' محلول)') + '</h4>' +
     (notes.length ? notes.map(noteCard).join('') : '<div class="muted" style="font-size:13px">مفيش نوت على البند ده.</div>') +
     '<form class="note-form" id="noteForm"><textarea id="noteText" rows="2" placeholder="اكتب نوت… (Ctrl+Enter يحفظ)"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">حفظ</button></form>';
-  $('#backList').onclick = () => paintItemsList(ITEMS.root);
+  $('#backList').onclick = () => {
+    if (ITEMS.root) { closeSlide(); paintItemsList(ITEMS.root); }
+    else paintItemsList();
+  };
   paintChecks(i);
   paintTags(i);
   paintCustomFields(i, $('#cfHost'));
