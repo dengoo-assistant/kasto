@@ -1535,6 +1535,8 @@ function paintCustomFields(i, host) {
     try {
       await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ fields: next }) });
       i.fields = next; logItem(i.id, 'field', { key: k, label: def.label || k, value: v || '—' }); toast('اتحفظ');
+      // an amount reads better with the formatted figure under the box, so repaint after the save
+      if (def.type === 'amount') paintCustomFields(i, host);
     } catch (e) { toast('مش اتحفظ: ' + e.message); }
   });
 }
