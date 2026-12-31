@@ -179,12 +179,32 @@ async function refreshSession() {
   return S.refreshing;
 }
 
+/* the session is gone: a rejected token must land on the sign-in screen.
+   a dead session that keeps retrying is a loader that never ends. */
+function sessionDead(msg) {
+  if (!S.session) { try { showAuth(); } catch { } return; }
+  saveSession(null);
+  try { showAuth(); } catch { }
+  try {
+    const err = $('#authErr');
+    if (err) { err.textContent = msg || 'الجلسة انتهت — ادخل تاني.'; err.hidden = false; }
+  } catch { }
+}
+
 async function api(path, opts = {}, _retried) {
   const headers = { 'content-type': 'application/json', apikey: CFG.anon, ...(opts.headers || {}) };
   if (S.session) headers.authorization = 'Bearer ' + S.session.access_token;
-  const res = await fetch(CFG.url + path, { ...opts, headers });
+  const ctl = new AbortController();
+  const killer = setTimeout(() => { try { ctl.abort(); } catch { } }, 15000);
+  let res;
+  try {
+    res = await fetch(CFG.url + path, { ...opts, headers, signal: ctl.signal });
+  } finally { clearTimeout(killer); }
   if (res.status === 401 && !_retried && S.session && S.session.refresh_token) {
     if (await refreshSession()) return api(path, opts, true);
+    sessionDead();
+  } else if (res.status === 401 && S.session) {
+    sessionDead();
   }
   const text = await res.text();
   let data = null; try { data = text ? JSON.parse(text) : null; } catch { data = text; }
@@ -405,7 +425,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '162';
+const APP_V = '244';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -4507,7 +4527,17 @@ async function route() {
 
   (async () => {
     if (!S.session) { await route(); return; }
-    try { await loadMe(); startRealtime(); await route(); } catch { saveSession(null); showAuth(); }
+    /* if the saved session cannot be proven inside 8s, the person gets the sign-in
+       screen instead of a spinner that never stops */
+    const guard = setTimeout(async () => {
+      const boot = $('#boot');
+      if (!boot || boot.hidden) return;
+      const ok = await refreshSession();
+      if (!ok) sessionDead('الجلسة انتهت — ادخل تاني.');
+    }, 8000);
+    try { await loadMe(); startRealtime(); await route(); }
+    catch { sessionDead('الجلسة انتهت — ادخل تاني.'); }
+    finally { clearTimeout(guard); }
   })();
 })();
 
