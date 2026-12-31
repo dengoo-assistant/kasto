@@ -256,7 +256,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '138';
+const APP_V = '145';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -1169,42 +1169,55 @@ function initAuthArt() {
   const seg = (p, a, b) => clamp01((p - a) / (b - a));
   const D = 13000;
 
-  const put = (el, x, y, o) => {
-    el.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)';
+  const gripA = document.getElementById('gripA'), gripB = document.getElementById('gripB');
+  const put = (el, x, y, o, sc) => {
+    el.style.transform = 'translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)' + (sc && sc !== 1 ? ' scale(' + sc + ')' : '');
     if (o != null) el.style.opacity = o.toFixed(2);
   };
 
+  // the chip sits on the seam; the human drags its bottom-right corner to grow it,
+  // the agent takes the top-left corner and returns it to the original size
   function frame(now) {
     if (auth && auth.hidden) { raf = null; return; }
-    if (reduce.matches) { chip.style.opacity = '.9'; chip.style.transform = 'translate3d(' + (stage.clientWidth * .5) + 'px,' + (stage.clientHeight * .58) + 'px,0)'; human.style.opacity = 0; agent.style.opacity = 0; raf = requestAnimationFrame(frame); return; }
-    const W = stage.clientWidth || 520, H = stage.clientHeight || 520;
-    const p = ((now % D) / D);
-    const restX = W * .52, restY = H * .60, grabX = W * .26, grabY = H * .30;
+    const W = stage.clientWidth || 420, H = stage.clientHeight || 420;
+    if (reduce.matches) {
+      chip.style.transform = 'translate3d(' + (W / 2 - CW / 2).toFixed(1) + 'px,' + (H / 2 - CH / 2).toFixed(1) + 'px,0)';
+      chip.style.opacity = '.95';
+      human.style.opacity = 0; agent.style.opacity = 0;
+      if (gripA) gripA.style.opacity = 0; if (gripB) gripB.style.opacity = 0;
+      raf = requestAnimationFrame(frame); return;
+    }
+    const p = (now % D) / D;
+    const CCX = W / 2, CCY = H / 2;
 
-    // chip: rest -> dragged (human) -> held -> back (agent)
-    let cx = restX, cy = restY, sc = 1;
-    if (p >= .32 && p < .58) { const k = ease(seg(p, .32, .58)); cx = B(restX, restX - W * .06, grabX + W * .08, grabX, k); cy = B(restY, restY - H * .12, grabY + H * .10, grabY, k); sc = 1 + .17 * k; }
-    else if (p >= .58 && p < .70) { cx = grabX; cy = grabY; sc = 1.17; }
-    else if (p >= .70 && p < .90) { const k = ease(seg(p, .70, .90)); cx = B(grabX, grabX + W * .10, restX - W * .06, restX, k); cy = B(grabY, grabY + H * .12, restY - H * .08, restY, k); sc = 1.17 - .17 * k; }
-    put(chip, cx, cy, .95);
-    chip.style.transform += ' scale(' + sc.toFixed(3) + ')';
+    let s = 1;
+    if (p >= .22 && p < .44) s = 1 + .7 * ease(seg(p, .22, .44));
+    else if (p >= .44 && p < .60) s = 1.7;
+    else if (p >= .60 && p < .82) s = 1.7 - .7 * ease(seg(p, .60, .82));
+    const cw = CW * s, ch = CH * s;
+    chip.style.transform = 'translate3d(' + (CCX - cw / 2).toFixed(1) + 'px,' + (CCY - ch / 2).toFixed(1) + 'px,0) scale(' + s.toFixed(4) + ')';
+    chip.style.opacity = '1';
+    const brx = CCX + cw / 2, bry = CCY + ch / 2;   // human handle
+    const tlx = CCX - cw / 2, tly = CCY - ch / 2;   // agent handle
+    if (gripA) gripA.style.opacity = (p >= .18 && p < .48) ? '1' : '0';
+    if (gripB) gripB.style.opacity = (p >= .56 && p < .88) ? '1' : '0';
 
-    // human cursor: arrives, drags, waits, leaves
-    let hx = -80, hy = H * .78, ho = 0;
-    if (p < .10) { ho = seg(p, .02, .10); hx = -60 + 30 * ho; }
-    else if (p < .32) { const k = ease(seg(p, .10, .32)); hx = B(-60, W * .05, grabX - W * .30, cx + CW - 16, k); hy = B(H * .80, H * .74, grabY + H * .26, cy + CH - 4, k); ho = 1; }
-    else if (p < .70) { hx = cx + CW - 16; hy = cy + CH - 4; ho = 1; }
-    else if (p < .94) { const k = ease(seg(p, .70, .94)); hx = B(cx + CW - 16, cx - W * .10, W * .10, -70, k); hy = B(cy + CH - 4, cy + H * .10, H * .70, H * .9, k); ho = 1 - seg(p, .86, .94); }
+    // human: rises from below, holds the corner, enlarges, leaves
+    let hx = -60, hy = H + 50, ho = 0, hs = 1;
+    if (p < .05) { ho = 0; }
+    else if (p < .20) { const k = ease(seg(p, .05, .20)); hx = B(W * .34, W * .30, brx - W * .12, brx - 2, k); hy = B(H + 50, H * .88, bry + H * .16, bry - 2, k); ho = seg(p, .05, .10); }
+    else if (p < .46) { hx = brx - 2; hy = bry - 2; ho = 1; hs = .93; }
+    else if (p < .56) { const k = ease(seg(p, .46, .56)); hx = B(brx - 2, brx - W * .05, W * .26, -70, k); hy = B(bry - 2, bry + H * .10, H * .90, H + 60, k); ho = 1 - seg(p, .48, .55); }
     else { ho = 0; }
-    put(human, hx, hy, ho);
+    put(human, hx, hy, ho, hs);
 
-    // agent cursor: follows the human's work, returns the chip
-    let ax = W + 40, ay = H * .18, ao = 0;
-    if (p < .50) { ao = 0; ax = W + 30; ay = H * .20; }
-    else if (p < .72) { const k = ease(seg(p, .50, .72)); ax = B(W + 30, W * .78, grabX + W * .34, cx + CW - 4, k); ay = B(H * .16, H * .10, grabY - H * .14, cy + CH + 4, k); ao = seg(p, .50, .58); }
-    else if (p < .92) { const k = ease(seg(p, .72, .92)); ax = B(cx + CW - 4, cx + W * .12, restX + W * .10, restX + CW - 6, k); ay = B(cy + CH + 4, cy - H * .10, restY - H * .10, restY + CH + 2, k); ao = 1 - seg(p, .88, .96); }
-    else { ao = 0; }
-    put(agent, ax, ay, ao);
+    // agent: comes in from the dark side, holds the opposite corner, returns the chip
+    let ax = W + 60, ay = H * .18, ao = 0, as = 1;
+    if (p < .46) { ao = 0; }
+    else if (p < .58) { const k = ease(seg(p, .46, .58)); ax = B(W + 60, W * .84, tlx + W * .12, tlx + 2, k); ay = B(H * .16, H * .22, tly - H * .10, tly + 2, k); ao = seg(p, .46, .51); }
+    else if (p < .86) { ax = tlx + 2; ay = tly + 2; ao = 1; as = .93; }
+    else { const k = ease(seg(p, .86, .96)); ax = B(tlx + 2, tlx + W * .10, W * .82, W + 70, k); ay = B(tly + 2, tly - H * .10, H * .18, H * .12, k); ao = 1 - seg(p, .88, .96); }
+    put(agent, ax, ay, ao, as);
 
     raf = requestAnimationFrame(frame);
   }

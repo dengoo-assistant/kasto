@@ -892,23 +892,46 @@ input[type="url"]::placeholder,input[type="email"]::placeholder{direction:ltr;te
 .statsbar .sb-pct{margin-top:2px}
 #itemsPage .filters{margin-top:2px}
 
-/* ---------- auth art: curves + two cursors on the canvas ---------- */
-.auth-art{z-index:0}
+/* ---------- auth: S-curve divider + two cursors resizing a chip on the seam ---------- */
+.auth{position:relative;background:#fff}
+.auth-art{z-index:0;clip-path:url(#authS)}
 .auth-art > div:not(.art-stage){position:relative;z-index:2}
-.art-curves{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;opacity:1}
-.auth-art .art-stage{position:absolute;z-index:1;left:-46px;bottom:-56px;width:500px;height:500px;pointer-events:none}
-.art-chip{position:absolute;top:0;left:0;display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border-radius:12px;
-  background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(8px);
-  color:#fff;font-size:12px;font-weight:600;white-space:nowrap;box-shadow:0 18px 40px rgba(0,0,0,.35);will-change:transform}
-.art-chip .ac-dot{width:7px;height:7px;border-radius:50%;background:linear-gradient(135deg,#FF6B4A,#6C5CE7)}
+.auth-panel{position:relative;z-index:1}
+.art-stage{position:absolute;z-index:5;top:50%;left:calc(47.5% + 40px);width:420px;height:420px;margin:-210px 0 0 -210px;pointer-events:none}
+@media(max-width:900px){.art-stage{display:none}}
+.art-chip{position:absolute;top:0;left:0;transform-origin:0 0;display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border-radius:13px;
+  background:#fff;border:1px solid #E9EAEE;color:#0B0D10;font-size:11.5px;font-weight:600;white-space:nowrap;
+  box-shadow:0 16px 40px rgba(11,13,16,.18),0 2px 6px rgba(11,13,16,.10);will-change:transform;opacity:0}
+.art-chip .ac-dot{width:8px;height:8px;border-radius:50%;background:linear-gradient(135deg,#FF6B4A,#6C5CE7);flex:none}
 .art-chip .ac-w{display:none}
-.art-cur{position:absolute;top:0;left:0;display:flex;align-items:flex-start;will-change:transform;opacity:0}
-.art-cur svg{filter:drop-shadow(0 4px 10px rgba(0,0,0,.45))}
-.cur-tag{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;margin:16px 0 0 -2px;white-space:nowrap}
+.ac-grip{position:absolute;width:11px;height:11px;border-radius:4px;border:2px solid #fff;box-shadow:0 2px 8px rgba(11,13,16,.28);opacity:0}
+.ac-grip.g-a{right:-6px;bottom:-6px;background:#FF6B4A}
+.ac-grip.g-b{left:-6px;top:-6px;background:#6C5CE7}
+.art-cur{position:absolute;top:0;left:0;display:flex;flex-direction:column;align-items:flex-start;will-change:transform;opacity:0;transform-origin:0 0}
+.art-cur svg{filter:drop-shadow(0 4px 10px rgba(0,0,0,.35))}
+.cur-tag{font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:999px;margin:1px 0 0 11px;white-space:nowrap}
 .cur-human .cur-tag{background:#FF6B4A;color:#2a0d05}
 .cur-agent .cur-tag{background:#6C5CE7;color:#fff}
-@media(max-width:1200px){.art-stage{width:440px;height:440px}}
 @media(prefers-reduced-motion:reduce){
   .art-cur{display:none}
-  .art-chip{opacity:.9}
+  .ac-grip{display:none}
 }
+
+/* ---------- soft curves: panels float on a dark backdrop, boundaries are curved ---------- */
+.shell{background:var(--panel);padding:10px;gap:10px}
+.side{background:#171A21;border-radius:22px}
+.main{background:var(--panel);border-radius:22px}
+#view{background:#fff;border-radius:22px;overflow:hidden}
+@media(min-width:1081px){
+  .proj-body .live{margin:12px;border-inline-start:0;border-radius:20px;box-shadow:0 16px 40px rgba(0,0,0,.22)}
+}
+@media(max-width:1080px){
+  .live{border-inline-start:0;border-radius:20px 20px 0 0}
+}
+@media(max-width:900px){
+  .shell{padding:0;gap:0}
+  .main{border-radius:0}
+  .side{border-radius:0;border-start-end-radius:22px;border-end-end-radius:22px}
+  #view{border-radius:16px 16px 0 0}
+}
+
