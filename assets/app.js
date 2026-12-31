@@ -480,6 +480,7 @@ function paintItem(id) {
   const ev = Array.isArray(i.ev) ? i.ev : [];
   b.innerHTML = '<div class="spread"><div><div class="muted" style="font-size:12px">بند ' + esc(i.num || '') + ' · ' + esc(i.key) + '</div><h3 style="font-size:16px;margin-top:2px">' + esc(i.title) + '</h3></div><button class="btn ghost sm" id="backList">→ القايمة</button></div>' +
     '<div class="row" style="gap:6px;flex-wrap:wrap;margin:10px 0 14px"><span class="badge ' + sevClass(i.sev) + '">' + esc(i.sev || '—') + '</span><span class="badge">' + esc(i.kind) + '</span><span class="badge">' + esc(i.area === 'site' ? 'الموقع' : 'الداشبورد') + '</span><span class="badge info">' + esc(i.status) + '</span></div>' +
+    '<div class="retest-row"><button class="btn sm ok" data-set="اتحلت">اتحلت</button><button class="btn sm bad" data-set="لسه فيها مشكلة">لسه فيها مشكلة</button><button class="btn sm ghost" data-set="إعادة اختبار">إعادة اختبار</button></div>' +
     '<dl class="facts">' +
       (i.screen ? '<dt>الشاشة</dt><dd>' + esc(i.screen) + '</dd>' : '') +
       (i.did ? '<dt>اللي عملته</dt><dd>' + esc(i.did) + '</dd>' : '') +
@@ -493,6 +494,18 @@ function paintItem(id) {
     (notes.length ? notes.map(noteCard).join('') : '<div class="muted" style="font-size:13px">مفيش نوت على البند ده.</div>') +
     '<form class="note-form" id="noteForm"><textarea id="noteText" rows="2" placeholder="اكتب نوت… (Ctrl+Enter يحفظ)"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">حفظ</button></form>';
   $('#backList').onclick = () => paintItemsList();
+  b.querySelectorAll('[data-set]').forEach(btn => btn.onclick = async () => {
+    const st = btn.dataset.set;
+    const next = st === 'لسه فيها مشكلة' ? 'جديد' : st;
+    btn.disabled = true;
+    try {
+      await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ status: next }) });
+      i.status = next;
+      if (st === 'لسه فيها مشكلة') { await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ sev: 'عالي' }) }); i.sev = 'عالي'; }
+      toast('اتحدّثت الحالة: ' + next);
+      await refreshProject(); paintItem(i.id); paintItemsList();
+    } catch (e) { toast('مش اتحفظ: ' + e.message); btn.disabled = false; }
+  });
   const form = $('#noteForm');
   const nta = $('#noteText'); if (nta) attachMentions(nta);
   form.onsubmit = async (e) => {

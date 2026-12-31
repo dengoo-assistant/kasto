@@ -452,3 +452,8 @@ pre{background:#F7F5FF;border:1px solid var(--line);border-radius:10px;padding:1
 .sortseg{display:flex;gap:6px;margin-bottom:10px}
 .seg{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:7px 12px;font:inherit;font-size:12.5px;cursor:pointer;min-height:36px}
 .seg.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+/* ---------- quick retest actions ---------- */
+.retest-row{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+.retest-row .btn.ok{background:#E8F8F0;color:#0E7A4E;border-color:#CBEFDD}
+.retest-row .btn.bad{background:#FFF0EC;color:#C2410C;border-color:#FFD9CC}
