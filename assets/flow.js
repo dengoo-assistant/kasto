@@ -314,12 +314,16 @@ async function bulkDelete(tasks, notes) {
     if (tIds.length) await api('/rest/v1/tasks?id=in.(' + tIds.join(',') + ')', { method: 'DELETE' });
     if (nIds.length) await api('/rest/v1/notes?id=in.(' + nIds.join(',') + ')', { method: 'DELETE' });
   } catch (e) { toast('فشل الحذف: ' + (e.message || e)); return; }
-  const strip = (rows) => rows.map(r => { const c = { ...r }; delete c.assignee; delete c.projects; delete c.items; delete c.created_by_profile; return c; });
+  const TASK_COLS = ['id', 'project_id', 'item_id', 'title', 'body', 'status', 'priority', 'assignee_id', 'created_by', 'due_at', 'done_at'];
+  const NOTE_COLS = ['id', 'project_id', 'item_id', 'page', 'x', 'y', 'anchor', 'body', 'author_id', 'resolved_at'];
+  const pick = (r, cols) => { const o = {}; cols.forEach(c => { if (r[c] !== undefined) o[c] = r[c]; }); return o; };
+  const stripT = (rows) => rows.map(r => pick(r, TASK_COLS));
+  const stripN = (rows) => rows.map(r => pick(r, NOTE_COLS));
   const entry = {
     label: 'حذف ' + (tIds.length + nIds.length) + ' عنصر',
     undo: async () => {
-      if (tRows.length) await api('/rest/v1/tasks', { method: 'POST', body: JSON.stringify(strip(tRows)) });
-      if (nRows.length) await api('/rest/v1/notes', { method: 'POST', body: JSON.stringify(strip(nRows)) });
+      if (tRows.length) await api('/rest/v1/tasks', { method: 'POST', body: JSON.stringify(stripT(tRows)) });
+      if (nRows.length) await api('/rest/v1/notes', { method: 'POST', body: JSON.stringify(stripN(nRows)) });
       await afterWrite();
     },
     redo: async () => {
