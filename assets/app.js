@@ -426,7 +426,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '255';
+const APP_V = '256';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -1135,75 +1135,8 @@ const AGENT_VOICE = [
   'متقولش انك موديل ولا مساعد افتراضي. اتكلم كزميل شغل بيرد على سؤال في البورد.',
 ].join('\n');
 
-async function agentReply(taskId, agent, body) {
-  const host = document.getElementById('tdComments');
-  const t = (S.tasks || []).find(x => x.id === taskId) || {};
-  const nm = agent.name || agent.display_name || 'وكيل';
-  const typing = document.createElement('div');
-  typing.className = 'td-comment typing';
-  typing.innerHTML = '<span class="avatar sm agent">' + esc(initials(nm)) + '</span>' +
-    '<div><b>' + esc(nm) + '</b> <span class="muted">بيكتب…</span>' +
-    '<div class="td-typing"><i></i><i></i><i></i></div></div>';
-  if (host) host.append(typing);
-  let rows = [];
-  try { rows = await api('/rest/v1/task_events?select=*,actor:actor_id(display_name,kind)&task_id=eq.' + taskId + "&type=eq.comment&order=created_at.desc&limit=10") || []; } catch { }
-  rows = rows.reverse();
-  const context = {
-    task: { title: t.title, body: t.body || '', status: statusLabel(t.status), due: t.due_at || null, assignee: t.assignee ? t.assignee.display_name : 'مش متكلّف' },
-    steps: SUB.list(taskId).map(r => (r.done ? '[x] ' : '[ ] ') + r.text),
-    recent_comments: rows.map(r => ({ who: (r.actor || {}).display_name || '؟', text: String((r.payload || {}).body || '').slice(0, 300) })),
-    new_comment: body,
-    people: mentionPeople(true).map(p => ({ id: p.id, name: p.name, kind: p.kind })),
-  };
-  const sys = [
-    AGENT_VOICE,
-    'اللي بيكلمك عضو في نفس البورد وعاملك منشن على تعليق في مهمة.',
-    'لو الطلب فيه أكشن على المهمة نفّذه واذكره في الرد بجملة قصيرة. الأكشنات المتاحة:',
-    '{"type":"status","status":"open|in_progress|review|done|blocked"}',
-    '{"type":"subtask","items":["خطوة","خطوة"]}',
-    '{"type":"assign","name":"اسم الشخص من القائمة"}',
-    'لو مفيش أكشن، خلي action = null.',
-    'رجّع JSON بس بالشكل: {"reply":"...","action":null} — من غير أي كلام براه.',
-  ].join('\n');
-  let out = '';
-  try { out = await MODEL.ask([{ role: 'system', content: sys }, { role: 'user', content: JSON.stringify(context) }]); }
-  catch (e) { typing.remove(); toast('الوكيل مش قادر يرد دلوقتي: ' + (e.message || 'خطأ')); return; }
-  typing.remove();
-  const parsed = parseAgentOut(out);
-  let note = '';
-  const a = parsed.action;
-  try {
-    if (a && a.type === 'status' && a.status) {
-      await apiWrite('/rest/v1/tasks?id=eq.' + taskId, { method: 'PATCH', body: JSON.stringify({ status: a.status, done_at: a.status === 'done' ? new Date().toISOString() : null }) });
-      t.status = a.status; logEvent(taskId, 'status', { status: a.status, note: 'من ' + nm });
-      note = ' · الحالة بقت ' + statusLabel(a.status);
-      if (window.__repaintTasks) window.__repaintTasks();
-    } else if (a && a.type === 'subtask' && Array.isArray(a.items) && a.items.length) {
-      a.items.slice(0, 8).forEach(x => SUB.add(taskId, x));
-      paintSubtasks(taskId); repaintSubChips();
-      const n = Math.min(8, a.items.length);
-      note = ' · ضفت ' + n + (n > 2 ? ' خطوات' : ' خطوة');
-    } else if (a && a.type === 'assign' && a.name) {
-      const who = mentionPeople(true).find(p => String(p.name || '').trim() === String(a.name).trim() || String(p.handle || '') === String(a.name).replace(/^@/, ''));
-      if (who) {
-        await apiWrite('/rest/v1/tasks?id=eq.' + taskId, { method: 'PATCH', body: JSON.stringify({ assignee_id: who.id }) });
-        note = ' · كلّفتها لـ' + who.name;
-        if (window.__repaintTasks) window.__repaintTasks();
-      }
-    }
-  } catch (e) { note = ' · الأكشن مافيش'; }
-  const text = (parsed.reply || 'تمام') + note;
-  try {
-    await api('/rest/v1/task_events', { method: 'POST', body: JSON.stringify([{ task_id: taskId, actor_id: agent.id, type: 'comment', payload: { body: text, by_agent: true } }]) });
-  } catch (e) { toast('رد الوكيل مش اتحفظ: ' + e.message); return; }
-  const row = document.createElement('div');
-  row.className = 'td-comment from-agent';
-  row.innerHTML = '<span class="avatar sm agent">' + esc(initials(nm)) + '</span>' +
-    '<div><b>' + esc(nm) + '</b> <span class="muted">الآن</span>' +
-    '<div class="td-cbody">' + rich(text) + '</div></div>';
-  const h2 = document.getElementById('tdComments');
-  if (h2) { h2.append(row); try { row.scrollIntoView({ block: 'nearest' }); } catch { } }
-}
+/* agentReply was removed: a row written as an agent must come from agent-api
+   with that agent's verified key. Nothing in the browser writes as an agent any more. */
 
 /* ---------- time on a task ----------
    One timer runs at a time; the running one is remembered so a reload does not lose it. Totals are
@@ -1488,7 +1421,6 @@ async function openTask(id) {
         }));
         toast('الإيميل اتحفظ في صندوق الصادر');
       }
-      agents.forEach(a => { agentReply(id, a, body); });
     } catch (err) { toast('مش اتبعت: ' + err.message); }
     if (btn) btn.disabled = false;
   };
@@ -3430,7 +3362,6 @@ function paintItem(id) {
     await saveMentions(input, { kind: 'reply', id: nid, href: '#/p/' + (S.project ? S.project.slug : '') + '/canvas?i=' + i.id });
     paintItem(i.id);
     // a mentioned agent answers in this reply thread, not somewhere else
-    picked.filter(p => p.kind === 'agent').forEach(a => { agentReplyNote(nid, a, body, i.id); });
   });
 }
 
@@ -3810,52 +3741,8 @@ function modalProject() {
 /* ---------- an agent answers a mention in a note thread ----------
    The task comment path already had this; a reply under a note is the same job with a different
    thread, so it shares the model call and only differs in what it reads and where it writes. */
-async function agentReplyNote(noteId, agent, body, itemId) {
-  const n = (S.notes || []).find(x => x.id === noteId) || {};
-  const nm = agent.name || agent.display_name || 'وكيل';
-  const host = document.querySelector('.thread-sheet .ts-replies');
-  let typing = null;
-  if (host) {
-    typing = document.createElement('div');
-    typing.className = 'ts-reply typing';
-    typing.innerHTML = '<span class="avatar sm agent">' + esc(initials(nm)) + '</span>' +
-      '<div><b>' + esc(nm) + '</b> <span class="muted">بيكتب…</span><div class="td-typing"><i></i><i></i><i></i></div></div>';
-    host.append(typing);
-    try { typing.scrollIntoView({ block: 'nearest' }); } catch { }
-  }
-  const ctx = {
-    note: { body: String(n.body || '').slice(0, 1200), by: (n.author || {}).display_name || '؟' },
-    replies: (n.replies || []).slice(-8).map(r => ({ who: (r.author || {}).display_name || '؟', text: String(r.body || '').slice(0, 300) })),
-    new_reply: body,
-    people: mentionPeople(true).map(p => ({ id: p.id, name: p.name, kind: p.kind })),
-  };
-  const sys = [
-    AGENT_VOICE,
-    'اللي بيكلمك عضو في نفس البورد وعاملك منشن في رد جوه نوت.',
-    'ردّ على آخر رد بس، وخليك في موضوع النوت.',
-    'رجّع JSON بس بالشكل: {"reply":"..."} — من غير أي كلام براه.',
-  ].join('\n');
-  let out = '';
-  try { out = await MODEL.ask([{ role: 'system', content: sys }, { role: 'user', content: JSON.stringify(ctx) }]); }
-  catch (e) { if (typing) typing.remove(); toast('الوكيل مش قادر يرد دلوقتي: ' + (e.message || 'خطأ')); return; }
-  if (typing) typing.remove();
-  let text = '';
-  try { const p = JSON.parse(String(out).replace(/^[^{]*/, '').replace(/[^}]*$/, '')); text = p && p.reply ? String(p.reply) : String(out || '').trim(); }
-  catch { text = String(out || '').trim(); }
-  if (!text) text = 'وصلني، بس مش قادر أصيغ رد دلوقتي.';
-  try {
-    await apiWrite('/rest/v1/note_replies', { method: 'POST', body: JSON.stringify([{ note_id: noteId, author_id: agent.id, body: text }]) });
-  } catch (e) { toast('رد الوكيل مش اتحفظ: ' + e.message); return; }
-  // show it in the open thread right away, and keep the local copy in step
-  const row = document.createElement('div');
-  row.className = 'ts-reply from-agent';
-  row.innerHTML = '<span class="avatar sm agent">' + esc(initials(nm)) + '</span>' +
-    '<div><b>' + esc(nm) + '</b> <span class="muted">الآن</span><div>' + rich(text) + '</div></div>';
-  const h2 = document.querySelector('.thread-sheet .ts-replies');
-  if (h2) { const empty = h2.querySelector('.muted'); if (empty && !h2.querySelector('.ts-reply')) empty.remove(); h2.append(row); try { row.scrollIntoView({ block: 'nearest' }); } catch { } }
-  try { await refreshProject(); } catch { }
-  return text;
-}
+/* agentReplyNote was removed: a row written as an agent must come from agent-api
+   with that agent's verified key. Nothing in the browser writes as an agent any more. */
 
 /* ---------- presence: what people are doing ---------- */
 const actLabel = (t) => ({ typing: 'بيكتب…', reading: 'بيقرا', replying: 'بيرد' }[t] || 'موجود');
@@ -3899,7 +3786,6 @@ function openNoteThread(noteId) {
     await addReply(n.id, body);
     await saveMentions(inp, { kind: 'reply', id: n.id, href: '#/p/' + (S.project ? S.project.slug : '') + '/canvas?n=' + n.id });
     openNoteThread(n.id);
-    picked.filter(p => p.kind === 'agent').forEach(a => { agentReplyNote(n.id, a, body, n.item_id); });
   };
   setTimeout(() => inp.focus(), 120);
 }
