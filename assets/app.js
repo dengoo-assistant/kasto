@@ -1339,6 +1339,7 @@ async function openTask(id) {
     '<div class="td-fields" id="tdFields"></div>' +
     '<div class="td-deps" id="tdDeps"></div>' +
     '<div class="td-subs" id="tdSubs"></div>' +
+    '<div class="td-danger"><button class="btn ghost sm danger" id="tdTrash" type="button">ارمِ المهمة في السلة</button></div>' +
     '<h4 style="font-size:13.5px;margin:16px 0 8px">التعليقات</h4><div id="tdComments"><div class="skel skel-line"></div><div class="skel skel-line short"></div></div>' +
     '<h4 style="font-size:13.5px;margin:18px 0 8px">السجل <span class="muted" style="font-weight:400">— كل تغيير، وممكن ترجّع حالة قديمة</span></h4><div id="tdHistory"><div class="skel skel-line"></div><div class="skel skel-line short"></div></div>' +
     '<form class="note-form" id="tdForm" style="margin-top:10px"><textarea id="tdText" rows="2" placeholder="اكتب تعليق… اكتب @ لمنشن حد"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">إرسال</button></form></div>');
@@ -1346,6 +1347,8 @@ async function openTask(id) {
   const hHost = document.getElementById('tdHistory');
   if (hHost) hHost.dataset.taskId = id;
   $('#tdClose').onclick = closeModal;
+  const trashBtn = document.getElementById('tdTrash');
+  if (trashBtn) trashBtn.onclick = () => trashTask(t);
   const ta = $('#tdText'); attachMentions(ta);
   const loadComments = async () => {
     const host = $('#tdComments'); if (!host) return;
@@ -1472,6 +1475,68 @@ function renderTimeline(host) {
   host.querySelectorAll('.tl-row').forEach(r => r.onclick = () => openTask(r.dataset.tid));
 }
 
+/* ---------- the bin ----------
+   Deleting a task keeps it here with its whole shape, so nothing a person removed is gone for good.
+   Local to this board until a deleted_at column exists on tasks. */
+const TRASH = {
+  K: 'kasto-trash',
+  all() { try { return JSON.parse(localStorage.getItem(this.K) || '{}') || {}; } catch { return {}; } },
+  proj() { return ((S.project && S.project.id) || 'none'); },
+  list() { return (this.all()[this.proj()] || []).slice(); },
+  ids() { return new Set(this.list().map(x => x.task.id)); },
+  add(task) {
+    const a = this.all(), pr = a[this.proj()] || [];
+    pr.unshift({ at: new Date().toISOString(), task: JSON.parse(JSON.stringify(task)) });
+    a[this.proj()] = pr.slice(0, 40);
+    try { localStorage.setItem(this.K, JSON.stringify(a)); } catch { }
+  },
+  restore(taskId) {
+    const a = this.all();
+    const pr = a[this.proj()] || [];
+    const hit = pr.find(x => x.task.id === taskId);
+    a[this.proj()] = pr.filter(x => x.task.id !== taskId);
+    try { localStorage.setItem(this.K, JSON.stringify(a)); } catch { }
+    return hit ? hit.task : null;
+  },
+  drop(taskId) {
+    const a = this.all();
+    a[this.proj()] = (a[this.proj()] || []).filter(x => x.task.id !== taskId);
+    try { localStorage.setItem(this.K, JSON.stringify(a)); } catch { }
+  },
+};
+window.TRASH = TRASH;
+
+function trashTask(t) {
+  if (!t) return;
+  TRASH.add(t);
+  S.tasksAll = (S.tasksAll || []).filter(x => x.id !== t.id);
+  S.tasks = (S.tasks || []).filter(x => x.id !== t.id);
+  try { closeModal(); } catch { }
+  render();
+  toast('المهمة اترمت في السلة');
+}
+
+function trashPanel() {
+  const rows = TRASH.list();
+  openModal('<h2>السلة <span class="muted" style="font-size:13px">(' + rows.length + ')</span></h2>' +
+    (rows.length ? '<div class="tr-list">' + rows.map(r =>
+      '<div class="tr-row"><div class="tr-b"><b>' + esc(r.task.title || 'مهمة') + '</b>' +
+      '<span class="muted"> · ' + relAgo(r.at) + '</span></div>' +
+      '<button class="btn ghost sm" data-tr-restore="' + esc(r.task.id) + '">استرجاع</button>' +
+      '<button class="btn ghost sm danger" data-tr-drop="' + esc(r.task.id) + '">امسح خالص</button></div>').join('') + '</div>'
+      : '<p class="muted">السلة فاضية.</p>') +
+    '<div class="actions"><button class="btn" id="trClose">اقفل</button></div>');
+  document.querySelector('#trClose').onclick = closeModal;
+  document.querySelectorAll('[data-tr-restore]').forEach(b => b.onclick = () => {
+    const t = TRASH.restore(b.dataset.trRestore);
+    if (t) { S.tasksAll = [t, ...(S.tasksAll || [])]; applyTaskFilters(false); }
+    closeModal(); render(); toast('المهمة رجعت');
+  });
+  document.querySelectorAll('[data-tr-drop]').forEach(b => b.onclick = () => {
+    TRASH.drop(b.dataset.trDrop); closeModal(); render(); toast('اتمسحت خالص');
+  });
+}
+
 /* ---------- task filters: search, assignee, status, due ----------
    S.tasks is what every view paints, so the filter narrows it once here and board, list, timeline
    and calendar all follow without knowing about it. */
@@ -1502,7 +1567,8 @@ function tfMatch(t) {
   return true;
 }
 function applyTaskFilters(rerender) {
-  const all = S.tasksAll || S.tasks || [];
+  const gone = (typeof TRASH !== 'undefined') ? TRASH.ids() : new Set();
+  const all = (S.tasksAll || S.tasks || []).filter(t => !gone.has(t.id));
   const active = TF.q || TF.who || TF.st || TF.due;
   S.tasks = active ? all.filter(tfMatch) : all.slice();
   if (rerender) { try { render(); } catch { } }
@@ -1514,6 +1580,7 @@ function renderTasksTab(v) {
   wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">المهام</h2><div class="muted">تاسكات المشروع — بشر ووكلاء على نفس الجدول.</div></div>' +
     '<div class="row"><div class="sortseg" id="tvSeg">' + (typeof VIEWS !== 'undefined' ? VIEWS : [['board', 'بورد'], ['list', 'ليست'], ['timeline', 'تايم لاين'], ['calendar', 'كالندر']]).map(([k, l]) =>
       '<button class="seg' + (TV.mode === k ? ' on' : '') + '" data-tv="' + k + '">' + (LANG === 'en' ? ({ board: 'Board', list: 'List', timeline: 'Timeline', calendar: 'Calendar' })[k] : l) + '</button>').join('') + '</div>' +
+    '<button class="btn ghost" id="tfTrash" title="سلة المهملات">السلة' + ((typeof TRASH !== 'undefined' && TRASH.list().length) ? ' (' + TRASH.list().length + ')' : '') + '</button>' +
     '<button class="btn primary" data-go="task">+ تاسك</button></div></div>';
   wrap.insertAdjacentHTML('beforeend', '<div class="tf-bar">' +
     '<input class="tf-q" id="tfQ" placeholder="دور في المهام…" value="' + esc(TF.q) + '">' +
@@ -1543,6 +1610,8 @@ function renderTasksTab(v) {
     const cl = document.getElementById('tfClear'); if (cl) cl.onclick = () => { TF.q = TF.who = TF.st = TF.due = ''; applyTaskFilters(true); };
   };
   wireBar();
+  const tb = document.getElementById('tfTrash');
+  if (tb) tb.onclick = () => trashPanel();
   const paint = () => {
     const cnt = document.getElementById('tfCount');
     if (cnt) cnt.textContent = (S.tasks || []).length + ' من ' + ((S.tasksAll || []).length) + ' مهمة';

@@ -1615,3 +1615,9 @@ html[data-theme="dark"] .tf-bar input,html[data-theme="dark"] .tf-bar select{bac
 @media (max-width:560px){ .tf-bar input{flex:1 1 100%} .tf-bar select{flex:1 1 44%} .tf-count{margin:0} }
 
 .vs-strip{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+
+/* ---------- the bin ---------- */
+.td-danger{margin-top:16px;display:flex;justify-content:flex-start}
+.tr-list{display:flex;flex-direction:column;gap:6px;margin:6px 0 12px;max-height:320px;overflow:auto}
+.tr-row{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:11px;padding:8px 10px}
+.tr-b{flex:1 1 auto;font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
