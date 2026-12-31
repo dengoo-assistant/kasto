@@ -1713,19 +1713,20 @@ function renderTasksTab(v) {
     '<span class="tf-count" id="tfCount"></span>' +
     '<button class="btn ghost sm" id="tfClear"' + ((TF.q || TF.who || TF.st || TF.due) ? '' : ' hidden') + '>امسح الفلاتر</button></div>');
   // board metrics: the numbers a person wants before reading a single card
+  const mActive = !!(TF.q || TF.who || TF.st || TF.due);
   const mlist = S.tasks || [];
   const mDone = mlist.filter(t => t.status === 'done').length;
   const mPct = mlist.length ? Math.round(mDone / mlist.length * 100) : 0;
   const mLate = mlist.filter(t => t.due_at && t.status !== 'done' && new Date(t.due_at).getTime() < Date.now()).length;
   const mBlocked = mlist.filter(t => t.status === 'blocked').length;
   const mWho = new Set(mlist.filter(t => t.assignee_id).map(t => t.assignee_id)).size;
-  wrap.insertAdjacentHTML('beforeend', '<div class="bm-strip' + (active ? ' filtered' : '') + '">' +
+  wrap.insertAdjacentHTML('beforeend', '<div class="bm-strip' + (mActive ? ' filtered' : '') + '">' +
     '<div class="bm"><span class="bm-k">' + (LANG === 'en' ? 'Tasks' : 'المهام') + '</span><b class="bm-v">' + mlist.length + '</b></div>' +
     '<div class="bm"><span class="bm-k">' + (LANG === 'en' ? 'Done' : 'خلصت') + '</span><b class="bm-v">' + mDone + '<span class="bm-pc">' + mPct + '%</span></b><i class="bm-bar"><i style="width:' + mPct + '%"></i></i></div>' +
     '<div class="bm' + (mLate ? ' warn' : '') + '"><span class="bm-k">' + (LANG === 'en' ? 'Late' : 'متأخرة') + '</span><b class="bm-v">' + mLate + '</b></div>' +
     '<div class="bm' + (mBlocked ? ' bad' : '') + '"><span class="bm-k">' + (LANG === 'en' ? 'Blocked' : 'متوقفة') + '</span><b class="bm-v">' + mBlocked + '</b></div>' +
     '<div class="bm"><span class="bm-k">' + (LANG === 'en' ? 'People' : 'مسؤولين') + '</span><b class="bm-v">' + mWho + '</b></div>' +
-    (active ? '<span class="bm-note">' + (LANG === 'en' ? 'filtered' : 'على الفلاتر') + '</span>' : '') +
+    (mActive ? '<span class="bm-note">' + (LANG === 'en' ? 'filtered' : 'على الفلاتر') + '</span>' : '') +
     '</div>');
   if (typeof savedViewsStrip === 'function') {
     const strip = savedViewsStrip(); strip.classList.add('in-tasks');
