@@ -506,6 +506,7 @@ async function loadProject(id) {
   S.items = items || []; S.tasks = tasks || [];
   // the seat carries the address the mention email goes to; the profile only supplies a default
   S.members = (members || []).map(m => ({ ...m.profile, role: m.role, email: m.email || (m.profile && m.profile.email) || '', _server: !!m.email }));
+  primeConfig();
   S.agents = agents || [];
   { const seen = new Set(); S.notes = (notes || []).filter(n => (seen.has(n.id) ? false : seen.add(n.id))); }
   S.mentions = mentions || [];
@@ -1173,6 +1174,7 @@ async function openTask(id) {
     '<div class="td-rec"><label for="tdRec">التكرار</label><select id="tdRec">' +
       RECURS.map(([k, l]) => '<option value="' + k + '"' + ((t.recurrence || '') === k ? ' selected' : '') + '>' + l + '</option>').join('') +
     '</select><span class="muted" id="tdRecHint">' + (t.recurrence ? 'لما البند يخلص هيتعمل نسخة جديدة لوحدها' : '') + '</span></div>' +
+    (MODEL.ready() ? '' : '<div class="td-nokey">مفتاح الموديل مش متظبط — الوكيل مش هيرد على المنشن. ظبطه من <b>الإعدادات → المفاتيح</b>.</div>') +
     '<div class="td-subs" id="tdSubs"></div>' +
     '<h4 style="font-size:13.5px;margin:16px 0 8px">التعليقات</h4><div id="tdComments"><div class="skel skel-line"></div><div class="skel skel-line short"></div></div>' +
     '<h4 style="font-size:13.5px;margin:18px 0 8px">السجل <span class="muted" style="font-weight:400">— كل تغيير، وممكن ترجّع حالة قديمة</span></h4><div id="tdHistory"><div class="skel skel-line"></div><div class="skel skel-line short"></div></div>' +
@@ -3225,12 +3227,28 @@ const KEYS = {
 
 /* OpenRouter is the model layer. A free model can answer 429 when its pool is busy, so every
    request walks the free list until one answers instead of failing the reply. */
+/* the shared key lives in the board's own config table so a visitor never has to paste one;
+   the browser copy stays as an override for whoever wants their own key */
+const CFG_SRV = { loaded: false, openrouter_key: '', sending: {} };
+async function primeConfig() {
+  if (CFG_SRV.loaded) return CFG_SRV;
+  try {
+    const rows = await api('/rest/v1/app_config?select=key,value') || [];
+    rows.forEach(r => { CFG_SRV[r.key] = r.value; });
+    CFG_SRV.loaded = true;
+  } catch { }
+  return CFG_SRV;
+}
+window.primeConfig = primeConfig;
+
 const MODEL = {
   endpoint: 'https://openrouter.ai/api/v1/chat/completions',
   models: ['nvidia/nemotron-3-ultra-550b-a55b:free', 'nvidia/nemotron-3.5-lightning:free', 'z-ai/glm-latest:free'],
-  ready() { return KEYS.has('model'); },
+  key() { return KEYS.get().model || CFG_SRV.openrouter_key || ''; },
+  ready() { return !!this.key(); },
   async ask(messages) {
-    const key = KEYS.get().model;
+    await primeConfig();
+    const key = this.key();
     if (!key) throw new Error('مفيش مفتاح موديل');
     let last = null;
     for (const model of this.models) {

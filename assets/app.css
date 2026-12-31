@@ -1537,3 +1537,7 @@ html[data-theme="dark"] .key-off{color:#F2CE6A}
 .ob-body{margin-top:8px}
 .ob-prev{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#f6f4fb}
 html[data-theme="dark"] .ob-row{background:var(--surface-2)}
+
+.td-nokey{margin:14px 0 0;padding:9px 12px;border-radius:11px;background:rgba(234,179,8,.12);border:1px solid rgba(234,179,8,.35);
+  color:#6d5410;font-size:12.5px;line-height:1.7}
+html[data-theme="dark"] .td-nokey{color:#F2CE6A;background:rgba(234,179,8,.1);border-color:rgba(234,179,8,.3)}
