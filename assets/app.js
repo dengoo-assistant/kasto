@@ -255,7 +255,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '107';
+const APP_V = '109';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -458,6 +458,7 @@ function openProject(slug) {
 
 function renderProject(v) {
   const p = S.project;
+  loadItemsFilters();
   const head = el('div', 'proj-head');
   head.innerHTML =
     '<div class="proj-title">' +
@@ -490,7 +491,7 @@ function renderProject(v) {
   v.append(body);
   mountLive(body.querySelector('.live'));
   if (S.tab === 'items') return renderItemsTab(pane);
-  if (S.tab === 'tasks') return renderTasksTab(pane);
+  if (S.tab === 'tasks') { S.tasks.sort((a, b) => (a.position ?? 9999) - (b.position ?? 9999)); return renderTasksTab(pane); }
   if (S.tab === 'activity') return renderActivityTab(pane);
   if (S.tab === 'fields') return renderFieldsTab(pane);
   if (S.tab === 'integrations') return renderIntegrationsTab(pane);
@@ -829,8 +830,9 @@ function renderTasksTab(v) {
     if (TV.mode === 'timeline') return renderTimeline(host);
     const list = el('div', 'list');
     if (!S.tasks.length) list.innerHTML = '<div class="empty"><h3>مفيش تاسكات</h3><p>اعمل أول تاسك وكلّفه لبشري أو لوكيل.</p></div>';
-    S.tasks.forEach(t => list.append(taskRow(t)));
+    S.tasks.forEach(t => { const r = taskRow(t); r.dataset.drag = t.id; list.append(r); });
     host.append(list);
+    wireReorder(list, (from, to) => reorderList(S.tasks, from, to, '/rest/v1/tasks?id=eq.').then(ok => { if (ok) { toast('الترتيب اتحفظ'); paint(); } }));
   };
   window.__repaintTasks = paint;
   paint();
@@ -1135,7 +1137,23 @@ function renderSettings(v) {
 }
 
 /* ---------- items slide-over ---------- */
-const ITEMS = { q: '', status: '', sev: '', area: '', kind: '', deliver: false, sort: 'num', sel: null, view: (window.innerWidth > 900 ? 'table' : 'list') };
+const ITEMS = { q: '', status: '', sev: '', area: '', kind: '', deliver: false, tag: null, sort: 'manual', sel: null, view: (window.innerWidth > 900 ? 'table' : 'list') };
+function itemsKey() { return 'kasto.items.' + (S.project ? S.project.id : 'none'); }
+function loadItemsFilters() {
+  try {
+    const raw = localStorage.getItem(itemsKey()); if (!raw) return;
+    const o = JSON.parse(raw);
+    ITEMS.q = o.q || ''; ITEMS.status = o.status || ''; ITEMS.sev = o.sev || ''; ITEMS.area = o.area || '';
+    ITEMS.kind = o.kind || ''; ITEMS.deliver = !!o.deliver; ITEMS.tag = o.tag || null;
+    ITEMS.sort = o.sort || 'manual'; ITEMS.view = o.view || ITEMS.view;
+  } catch { }
+}
+function saveItemsFilters() {
+  try {
+    const o = { q: ITEMS.q, status: ITEMS.status, sev: ITEMS.sev, area: ITEMS.area, kind: ITEMS.kind, deliver: ITEMS.deliver, tag: ITEMS.tag, sort: ITEMS.sort, view: ITEMS.view };
+    localStorage.setItem(itemsKey(), JSON.stringify(o));
+  } catch { }
+}
 
 function openItems(sel) {
   const s = $('#slide'), h = $('#slideH'), b = $('#slideB');
@@ -1166,6 +1184,7 @@ function paintItemsList(root) {
   const sevRank = { 'عالي': 0, 'متوسط': 1, 'منخفض': 2 };
   const stRank = { 'جديد': 0, 'إعادة اختبار': 1, 'اتحلت': 2 };
   rows.sort((a, c) => {
+    if (ITEMS.sort === 'manual') return (a.position ?? 9999) - (c.position ?? 9999) || String(a.num).localeCompare(String(c.num), 'ar', { numeric: true });
     if (ITEMS.sort === 'sev') return (sevRank[a.sev] ?? 9) - (sevRank[c.sev] ?? 9) || String(a.num).localeCompare(String(c.num), 'ar', { numeric: true });
     if (ITEMS.sort === 'status') return (stRank[a.status] ?? 9) - (stRank[c.status] ?? 9) || String(a.num).localeCompare(String(c.num), 'ar', { numeric: true });
     return String(a.num).localeCompare(String(c.num), 'ar', { numeric: true });
@@ -1192,7 +1211,7 @@ function paintItemsList(root) {
       '<button class="fchip clear" data-clear="1">مسح الفلاتر</button></div>' +
     (root && window.innerWidth > 900 ? '<div class="sortseg" style="margin-bottom:10px">' +
       [['table', 'جدول'], ['list', 'كروت']].map(([k, l]) => '<button class="seg' + (ITEMS.view === k ? ' on' : '') + '" data-iv="' + k + '">' + l + '</button>').join('') + '</div>' : '') +
-    '<div class="sortseg">' + [['num', 'الترتيب'], ['sev', 'الخطورة'], ['status', 'الحالة']].map(([k, l]) =>
+    '<div class="sortseg">' + [['manual', 'يدوي'], ['num', 'الترتيب'], ['sev', 'الخطورة'], ['status', 'الحالة']].map(([k, l]) =>
       '<button class="seg' + (ITEMS.sort === k ? ' on' : '') + '" data-sort="' + k + '">' + l + '</button>').join('') + '</div>' +
     '<div class="muted" style="font-size:12px;margin-bottom:8px">' + rows.length + ' بند معروض</div><div id="itemList"></div>';
 
@@ -1203,9 +1222,14 @@ function paintItemsList(root) {
     btn.innerHTML = '<span class="ritem-num">' + esc(i.num || '—') + '</span><span><b>' + esc(i.title) + '</b>' +
       '<span class="ritem-meta"><span class="dot ' + sevClass(i.sev) + '"></span>' + esc(i.sev || '—') + ' · ' + esc(i.kind) + ' · ' + esc(i.status) + dueChip(i) +
       ((i.tags || []).length ? (i.tags || []).slice(0, 2).map(t => '<span class="tag">#' + esc(t) + '</span>').join('') : '') + '</span></span>';
+    btn.dataset.drag = i.id;
     btn.onclick = () => paintItem(i.id);
     list.append(btn);
   });
+  if (ITEMS.sort === 'manual' && !(root && ITEMS.view === 'table')) {
+    wireReorder(list, (from, to) => reorderList(S.items, from, to, '/rest/v1/items?id=eq.').then(ok => { if (ok) { toast('الترتيب اتحفظ'); paintItemsList(root); } }));
+  }
+  saveItemsFilters();
   $('#iq').oninput = e => { ITEMS.q = e.target.value; const keep = ITEMS.sel; paintItemsList(root); if (keep) paintItem(keep); const q = $('#iq'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } };
   $('#ist').onchange = e => { ITEMS.status = e.target.value; paintItemsList(); };
   $('#isv').onchange = e => { ITEMS.sev = e.target.value; paintItemsList(); };
@@ -1452,6 +1476,28 @@ function paintItemsTable(host, rows) {
     });
     tr.querySelector('.c-num').onclick = () => paintItem(id);
   });
+}
+
+function wireReorder(host, onMove) {
+  let dragId = null;
+  const nodes = host.querySelectorAll('[data-drag]');
+  nodes.forEach(el => {
+    el.draggable = true;
+    el.addEventListener('dragstart', e => { dragId = el.dataset.drag; el.classList.add('dragging'); try { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragId); } catch { } });
+    el.addEventListener('dragend', () => { el.classList.remove('dragging'); host.querySelectorAll('.dragover').forEach(x => x.classList.remove('dragover')); dragId = null; });
+    el.addEventListener('dragover', e => { if (!dragId || el.dataset.drag === dragId) return; e.preventDefault(); host.querySelectorAll('.dragover').forEach(x => x.classList.remove('dragover')); el.classList.add('dragover'); });
+    el.addEventListener('drop', e => { e.preventDefault(); el.classList.remove('dragover'); const from = dragId, to = el.dataset.drag; dragId = null; if (from && to && from !== to) onMove(from, to); });
+  });
+}
+
+function reorderList(arr, fromId, toId, patchUrl) {
+  const from = arr.findIndex(x => x.id === fromId), to = arr.findIndex(x => x.id === toId);
+  if (from < 0 || to < 0) return Promise.resolve(false);
+  const [moved] = arr.splice(from, 1);
+  arr.splice(to, 0, moved);
+  arr.forEach((x, i) => { x.position = i + 1; });
+  return Promise.all(arr.map(x => api(patchUrl + x.id, { method: 'PATCH', body: JSON.stringify({ position: x.position }) })))
+    .then(() => true).catch(err => { toast('مش اتحفظ: ' + err.message); return false; });
 }
 
 function paintItem(id) {
