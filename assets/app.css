@@ -148,7 +148,9 @@ input:focus,textarea:focus,select:focus{border-color:var(--brand);box-shadow:0 0
   .menu-btn{display:grid}
   .topbar{padding:0 12px;gap:8px}
   .search{max-width:none}
-  .top-right .facepile,.top-right .bell{display:none}
+  .top-right .facepile{display:none}
+  .top-right .bell{display:grid}
+  .topbar .search{flex:1 1 auto;min-width:0}
   .btn.invite span{display:none}
   .btn.invite{padding:9px 11px}
 }
