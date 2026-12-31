@@ -461,7 +461,7 @@ function paintItemsList() {
   rows.slice(0, 200).forEach(i => {
     const btn = el('button', 'ritem' + (ITEMS.sel === i.id ? ' on' : ''));
     btn.innerHTML = '<span class="ritem-num">' + esc(i.num || '—') + '</span><span><b>' + esc(i.title) + '</b>' +
-      '<span class="ritem-meta"><span class="dot ' + sevClass(i.sev) + '"></span>' + esc(i.sev || '—') + ' · ' + esc(i.kind) + ' · ' + esc(i.status) + '</span></span>';
+      '<span class="ritem-meta"><span class="dot ' + sevClass(i.sev) + '"></span>' + esc(i.sev || '—') + ' · ' + esc(i.kind) + ' · ' + esc(i.status) + dueChip(i) + '</span></span>';
     btn.onclick = () => paintItem(i.id);
     list.append(btn);
   });
@@ -476,6 +476,20 @@ function paintItemsList() {
   b.querySelectorAll('[data-sort]').forEach(btn => btn.onclick = () => { ITEMS.sort = btn.dataset.sort; paintItemsList(); });
   const cl = b.querySelector('[data-clear]');
   if (cl) cl.onclick = () => { ITEMS.q = ''; ITEMS.status = ''; ITEMS.sev = ''; ITEMS.area = ''; ITEMS.kind = ''; ITEMS.deliver = false; paintItemsList(); };
+}
+
+function daysLeft(due) {
+  if (!due) return null;
+  const d = new Date(due + 'T00:00:00'), now = new Date(); now.setHours(0, 0, 0, 0);
+  return Math.round((d - now) / 86400000);
+}
+function dueChip(i) {
+  if (!i.due_at) return '';
+  if (i.status === 'اتحلت') return '';
+  const d = daysLeft(i.due_at);
+  const late = d < 0;
+  const txt = d < 0 ? 'متأخر ' + Math.abs(d) + ' يوم' : d === 0 ? 'النهاردة' : 'باقي ' + d + ' يوم';
+  return '<span class="due ' + (late ? 'late' : d <= 2 ? 'soon' : '') + '">⏱ ' + txt + '</span>';
 }
 
 function sevClass(sev) { return sev === 'عالي' ? 'bad' : sev === 'متوسط' ? 'warn' : sev === 'منخفض' ? 'ok' : ''; }
@@ -568,6 +582,7 @@ function paintItem(id) {
   const ev = Array.isArray(i.ev) ? i.ev : [];
   b.innerHTML = '<div class="spread"><div><div class="muted" style="font-size:12px">بند ' + esc(i.num || '') + ' · ' + esc(i.key) + '</div><h3 style="font-size:16px;margin-top:2px">' + esc(i.title) + '</h3></div><button class="btn ghost sm" id="backList">→ القايمة</button></div>' +
     '<div class="row" style="gap:6px;flex-wrap:wrap;margin:10px 0 14px"><span class="badge ' + sevClass(i.sev) + '">' + esc(i.sev || '—') + '</span><span class="badge">' + esc(i.kind) + '</span><span class="badge">' + esc(i.area === 'site' ? 'الموقع' : 'الداشبورد') + '</span><span class="badge info">' + esc(i.status) + '</span></div>' +
+    '<div class="due-row"><span class="due-lab">موعد التسليم</span><input type="date" id="dueInput" value="' + esc(i.due_at || '') + '">' + dueChip(i) + (i.due_at ? '<button class="btn ghost sm" id="dueClear">امسح</button>' : '') + '</div>' +
     '<div class="retest-row"><button class="btn sm ok" data-set="اتحلت">اتحلت</button><button class="btn sm bad" data-set="لسه فيها مشكلة">لسه فيها مشكلة</button><button class="btn sm ghost" data-set="إعادة اختبار">إعادة اختبار</button></div>' +
     '<dl class="facts">' +
       (i.screen ? '<dt>الشاشة</dt><dd>' + esc(i.screen) + '</dd>' : '') +
@@ -585,6 +600,17 @@ function paintItem(id) {
     '<form class="note-form" id="noteForm"><textarea id="noteText" rows="2" placeholder="اكتب نوت… (Ctrl+Enter يحفظ)"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">حفظ</button></form>';
   $('#backList').onclick = () => paintItemsList();
   paintFiles(i.id, $('#filesHost'));
+  const dueIn = $('#dueInput');
+  if (dueIn) dueIn.onchange = async () => {
+    const v = dueIn.value || null;
+    try { await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ due_at: v }) }); i.due_at = v; toast(v ? 'اتحفظ الموعد' : 'اتشال الموعد'); paintItem(i.id); paintItemsList(); }
+    catch (e) { toast('مش اتحفظ: ' + e.message); }
+  };
+  const dueClr = $('#dueClear');
+  if (dueClr) dueClr.onclick = async () => {
+    try { await api('/rest/v1/items?id=eq.' + i.id, { method: 'PATCH', body: JSON.stringify({ due_at: null }) }); i.due_at = null; paintItem(i.id); paintItemsList(); }
+    catch (e) { toast('مش اتحفظ: ' + e.message); }
+  };
   const fi = $('#fileInput'); if (fi) fi.onchange = (e) => uploadFiles(i, e.target.files);
   b.querySelectorAll('[data-set]').forEach(btn => btn.onclick = async () => {
     const st = btn.dataset.set;

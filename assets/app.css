@@ -574,3 +574,15 @@ html[data-theme="dark"] .file-tile,html[data-theme="dark"] .file-chip{background
 .res-btn.on{background:rgba(34,168,102,.12);border-color:transparent;color:#1E8E58}
 html[data-theme="dark"] .pill-res{background:rgba(34,168,102,.2);color:#6FDCA5}
 html[data-theme="dark"] .res-btn{background:var(--surface-2)}
+
+/* due dates */
+.due{display:inline-flex;align-items:center;gap:4px;font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--bg-2);color:var(--ink-2);margin-inline-start:6px}
+.due.soon{background:rgba(240,170,40,.14);color:#B57A00}
+.due.late{background:rgba(232,74,74,.14);color:#C8342E}
+.due-row{display:flex;align-items:center;gap:8px;margin:0 0 12px;flex-wrap:wrap}
+.due-lab{font-size:12px;color:var(--ink-3)}
+.due-row input[type=date]{font:inherit;font-size:12.5px;padding:6px 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink)}
+html[data-theme="dark"] .due{background:var(--surface-2)}
+html[data-theme="dark"] .due.soon{background:rgba(240,170,40,.18);color:#F0BE6A}
+html[data-theme="dark"] .due.late{background:rgba(232,74,74,.2);color:#FF9A94}
+html[data-theme="dark"] .due-row input[type=date]{background:var(--surface-2);color-scheme:dark}
