@@ -35,7 +35,16 @@ const CANVAS = {
     requestAnimationFrame(() => { this.layout(cards); this.drawWires(cards); });
     if (this._onResize) window.removeEventListener('resize', this._onResize);
     let rt = null;
-    this._onResize = () => { clearTimeout(rt); rt = setTimeout(() => { this.layout(cards); this.drawWires(cards); }, 120); };
+    this._onResize = () => {
+      clearTimeout(rt);
+      rt = setTimeout(() => {
+        this.layout(cards);
+        // the header, the rail and the live panel settle after mount: refit so the board lands in
+        // the space they leave, not under them
+        try { this.fit(); } catch { }
+        this.drawWires(cards);
+      }, 140);
+    };
     window.addEventListener('resize', this._onResize);
     this.bindPan();
     this.bindTool();
