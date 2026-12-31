@@ -245,7 +245,7 @@ function mountLive(panel) {
   if (window.innerWidth <= 1080) {
     const fab = el('button', 'sheet-fab', 'النشاط المباشر');
     fab.onclick = () => panel.classList.toggle('open');
-    document.body.append(fab);
+    $('#app').append(fab);
     CANVAS._fab = fab;
   }
   panel.querySelector('.live-h').onclick = () => { if (window.innerWidth <= 1080) panel.classList.remove('open'); };
@@ -672,7 +672,13 @@ async function route() {
   $('#searchBox').onclick = focusSearch;
   $('#globalSearch').oninput = (e) => {
     const q = e.target.value.trim();
-    if (q.length > 1) { ITEMS.q = q; if (!$('#slide').classList.contains('open')) openItems(); else paintItemsList(); }
+    if (q.length < 2) return;
+    ITEMS.q = q;
+    if (!$('#slide').classList.contains('open')) {
+      openItems();
+      // on a phone the sheet covers the topbar, so the caret must move to the sheet's own field
+      if (window.innerWidth <= 900) { const iq = $('#iq'); if (iq) { iq.focus(); iq.setSelectionRange(iq.value.length, iq.value.length); } }
+    } else paintItemsList();
   };
   document.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); focusSearch(); }

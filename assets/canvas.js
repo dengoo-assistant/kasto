@@ -23,7 +23,10 @@ const CANVAS = {
     this.layout(cards);
     this.drawWires(cards);
     requestAnimationFrame(() => { this.layout(cards); this.drawWires(cards); });
-    window.addEventListener('resize', () => { this.layout(cards); this.drawWires(cards); });
+    if (this._onResize) window.removeEventListener('resize', this._onResize);
+    let rt = null;
+    this._onResize = () => { clearTimeout(rt); rt = setTimeout(() => { this.layout(cards); this.drawWires(cards); }, 120); };
+    window.addEventListener('resize', this._onResize);
     this.bindPan();
     this.bindTool();
     this.subscribe();
@@ -109,12 +112,27 @@ const CANVAS = {
     try { localStorage.setItem('kasto.pos.' + (S.project && S.project.id), JSON.stringify(this.positions)); } catch { }
   },
 
+  isFlow() {
+    if (!this.wrap) return false;
+    const w = this.wrap.clientWidth || 900;
+    // the canvas box keeps a 520px min-height, so judge the *visible* height, not the box
+    return w < 560 || window.innerHeight < 520;
+  },
+
   layout(cards) {
+    const flowMode = this.isFlow();
+    this.wrap.classList.toggle('flow', flowMode);
+    if (flowMode) {
+      cards.forEach(c => { c.style.left = ''; c.style.top = ''; c.classList.remove('drag'); });
+      if (this.layer) this.layer.style.transform = '';
+      if (this.wires) this.wires.style.transform = '';
+      return;
+    }
     const taken = [];
     const overlaps = (x, y, w, h) => taken.some(t => !(x + w + 14 < t.x || x > t.x + t.w + 14 || y + h + 14 < t.y || y > t.y + t.h + 14));
     const place = (c, x, y) => {
       c.style.left = x + 'px'; c.style.top = y + 'px';
-      taken.push({ x, y, w: 236, h: c.dataset.kind === 'img' ? 196 : 126 });
+      taken.push({ x, y, w: 236, h: c.offsetHeight || (c.dataset.kind === 'img' ? 196 : 126) });
     };
     const savedOf = (c) => {
       const key = c.dataset.note || c.dataset.kind;
@@ -149,7 +167,8 @@ const CANVAS = {
       const avail = Math.max(300, this.wrap.clientWidth || 900);
       const maxCols = Math.max(1, Math.floor((avail - 96 - 24) / 272));
       let x = 96, y = 32, ok = false;
-      for (let row = 0; row < 14 && !ok; row++) {
+      const maxRows = Math.ceil(cards.length / maxCols) + 3;
+      for (let row = 0; row < maxRows && !ok; row++) {
         for (let col = 0; col < maxCols && !ok; col++) {
           const cx = 96 + col * 272, cy = 32 + row * 170;
           if (!overlaps(cx, cy, 236, 130)) { x = cx; y = cy; ok = true; }
@@ -162,6 +181,7 @@ const CANVAS = {
   },
 
   drawWires(cards) {
+    if (this.isFlow()) { this.wires.innerHTML = ''; return; }
     const w = Math.max(this.wrap.clientWidth, 900), h = Math.max(this.wrap.clientHeight, 600);
     this.wires.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
     this.wires.setAttribute('width', w); this.wires.setAttribute('height', h);
@@ -180,7 +200,7 @@ const CANVAS = {
   /* ---------- interactions ---------- */
   bindDrag(card) {
     card.addEventListener('pointerdown', (e) => {
-      if (this.tool !== 'cursor') return;
+      if (this.tool !== 'cursor' || this.isFlow()) return;
       e.stopPropagation();
       card.setPointerCapture(e.pointerId);
       card.classList.add('drag');
@@ -215,6 +235,7 @@ const CANVAS = {
   bindPan() {
     const wrap = this.wrap;
     wrap.addEventListener('pointerdown', (e) => {
+      if (this.isFlow()) return;
       if (e.target.closest('.card-abs') || e.target.closest('.toolbar')) return;
       if (this.tool !== 'cursor') return;
       wrap.classList.add('panning');
@@ -226,6 +247,7 @@ const CANVAS = {
       wrap.addEventListener('pointerup', up);
     });
     wrap.addEventListener('pointermove', (e) => {
+      if (this.isFlow()) return;
       const r = wrap.getBoundingClientRect();
       this.sendCursor(e.clientX - r.left, e.clientY - r.top);
     });
@@ -239,7 +261,8 @@ const CANVAS = {
   /* ---------- toolbar ---------- */
   toolbar() {
     const t = el('div', 'toolbar');
-    const tools = [
+    const flow = this.isFlow();
+    const tools = flow ? [] : [
       ['cursor', 'المؤشر', '<path d="M5 3l14 10-6 1.5L10.5 21 5 3z"/>'],
       ['text', 'نص', '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h6M8 16h4"/>'],
       ['square', 'مربع', '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/>'],
@@ -259,7 +282,7 @@ const CANVAS = {
     const add = el('button');
     add.title = 'نوت جديد';
     add.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
-    add.onclick = () => { this.setTool('text'); };
+    add.onclick = () => { if (this.isFlow()) this.composer(null, null); else this.setTool('text'); };
     t.append(add);
     return t;
   },
@@ -289,7 +312,9 @@ const CANVAS = {
 
   composer(x, y) {
     const box = el('div', 'card-abs white');
-    box.style.left = x + 'px'; box.style.top = y + 'px'; box.style.zIndex = 12;
+    if (x == null) box.classList.add('composer-fixed');
+    else { box.style.left = x + 'px'; box.style.top = y + 'px'; }
+    box.style.zIndex = 92;
     box.innerHTML = '<div class="cn-head">نوت جديد</div><textarea rows="3" placeholder="اكتب…" style="font-size:13px"></textarea>' +
       '<div class="cn-foot" style="justify-content:flex-end;gap:6px"><button class="btn ghost sm" data-cancel>إلغاء</button><button class="btn primary sm" data-save>حفظ</button></div>';
     this.layer.append(box);
@@ -341,10 +366,10 @@ const CANVAS = {
 
   paintGhosts() {
     if (!this.wrap) return;
-    $$('.ghost', this.wrap).forEach(g => g.remove());
+    $$('.peer-cursor', this.wrap).forEach(g => g.remove());
     this.peers.forEach(p => {
       if (p.cx == null) return;
-      const g = el('div', 'ghost' + (p.kind === 'agent' ? ' agent' : ''));
+      const g = el('div', 'peer-cursor' + (p.kind === 'agent' ? ' agent' : ''));
       g.style.transform = 'translate(' + p.cx + 'px,' + p.cy + 'px)';
       g.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="' + (p.kind === 'agent' ? '#6C5CE7' : '#FF6B4A') + '"><path d="M5 3l14 10-6 1.5L10.5 21 5 3z"/></svg><span class="lbl">' + esc(p.name || '') + '</span>';
       this.wrap.append(g);

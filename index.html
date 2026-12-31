@@ -2,14 +2,14 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Kasto — مساحة الشغل مع البشر والوكلاء</title>
 <meta name="description" content="Kasto: مساحة واحدة فيها المشاريع والبنود والتاسكات. تكلّف شغل لبشري أو لوكيل ذكاء اصطناعي، والنظام ينبّه الوكيل ويستقبل تأكيده.">
 <meta name="theme-color" content="#141220">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="assets/app.css?v=19">
+<link rel="stylesheet" href="assets/app.css?v=20">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cg fill='none' stroke='%230B0D10' stroke-width='18' stroke-linecap='round'%3E%3Cpath d='M50 50 C35 25 12 25 12 50 C12 75 35 75 50 50 C65 25 88 25 88 50 C88 75 65 75 50 50'/%3E%3Cpath d='M50 50 C65 25 88 25 88 50 C88 75 65 75 50 50'/%3E%3C/g%3E%3C/svg%3E">
 </head>
 <body>
@@ -115,15 +115,15 @@
     </header>
     <div class="view" id="view"></div>
   </div>
+  <div class="scrim" id="scrim" hidden></div>
 </div>
 
-<div class="scrim" id="scrim" hidden></div>
 <div class="slide" id="slide" aria-label="البنود"><div class="slide-h" id="slideH"></div><div class="slide-b" id="slideB"></div></div>
 <div class="modal-wrap" id="modal" hidden><div class="modal" id="modalBody"></div></div>
 <div class="toasts" id="toasts"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="assets/app.js?v=19"></script>
-<script src="assets/canvas.js?v=19"></script>
+<script src="assets/app.js?v=20"></script>
+<script src="assets/canvas.js?v=20"></script>
 </body>
 </html>
