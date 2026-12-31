@@ -96,6 +96,7 @@ const EN = {
   'جاهز — مستني تاسك يتكلّف له': 'Ready — waiting for a task', 'لقطة من الموقع': 'Screenshot from the site',
   'متوقف': 'Paused', 'ملغية': 'Cancelled', 'منتهية': 'Expired',
   'بشر ووكلاء في نفس المشروع.': 'Humans and agents in one project.', '+ وكيل': '+ Agent',
+  'شيك ليست': 'Checklist', 'ضيف خطوة…': 'Add a step…', 'مفيش خطوات لسه.': 'No steps yet.', 'ضيف': 'Add',
   'التكرار': 'Repeat', 'بدون تكرار': 'No repeat', 'كل يوم': 'Daily', 'كل أسبوع': 'Weekly', 'كل شهر': 'Monthly',
   'لما البند يخلص هيتعمل نسخة جديدة لوحدها': 'A fresh copy is created when this is marked done',
   'اكتب تعليق… اكتب @ لمنشن حد': 'Write a comment… type @ to mention', 'إرسال': 'Send',
@@ -253,7 +254,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '96';
+const APP_V = '97';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -1278,6 +1279,44 @@ async function paintEvents(itemId, host) {
   }).join('') + '</ol>';
 }
 
+async function paintChecks(i) {
+  const host = $('#checkHost');
+  if (!host) return;
+  let rows = [];
+  try { rows = await api('/rest/v1/item_checks?select=*&item_id=eq.' + i.id + '&order=position.asc,created_at.asc') || []; } catch { }
+  if (!host.isConnected) return;
+  const done = rows.filter(r => r.done).length;
+  host.innerHTML = '<div class="ck-head"><h4>شيك ليست</h4><span class="muted">' + done + '/' + rows.length + '</span></div>' +
+    (rows.length
+      ? '<div class="ck-list">' + rows.map(r =>
+        '<div class="ck-row"><label><input type="checkbox" data-ck="' + r.id + '"' + (r.done ? ' checked' : '') + '><span class="' + (r.done ? 'on' : '') + '">' + esc(r.label) + '</span></label>' +
+        '<button class="ck-del" data-ckdel="' + r.id + '" aria-label="امسح الخطوة">×</button></div>').join('') + '</div>'
+      : '<div class="muted ck-empty">مفيش خطوات لسه.</div>') +
+    '<form class="ck-add" id="ckForm"><input id="ckInput" placeholder="ضيف خطوة…" maxlength="140" autocomplete="off"><button class="btn ghost sm" type="submit">ضيف</button></form>';
+  host.querySelectorAll('[data-ck]').forEach(cb => cb.onchange = async () => {
+    const id = cb.dataset.ck, val = cb.checked;
+    try {
+      await api('/rest/v1/item_checks?id=eq.' + id, { method: 'PATCH', body: JSON.stringify({ done: val }) });
+      const r = rows.find(x => x.id === id); if (r) r.done = val;
+      paintChecks(i);
+    } catch (e) { cb.checked = !val; toast('مش اتحفظ: ' + e.message); }
+  });
+  host.querySelectorAll('[data-ckdel]').forEach(b => b.onclick = async () => {
+    try { await api('/rest/v1/item_checks?id=eq.' + b.dataset.ckdel, { method: 'DELETE' }); paintChecks(i); }
+    catch (e) { toast('مش اتمسح: ' + e.message); }
+  });
+  const f = $('#ckForm');
+  if (f) f.onsubmit = async (e) => {
+    e.preventDefault();
+    const inp = $('#ckInput'); const v = (inp.value || '').trim(); if (!v) return;
+    inp.value = '';
+    try {
+      await api('/rest/v1/item_checks', { method: 'POST', body: JSON.stringify([{ item_id: i.id, project_id: i.project_id, label: v, position: rows.length, created_by: S.me ? S.me.id : null }]) });
+      paintChecks(i);
+    } catch (err) { toast('مش اتضاف: ' + err.message); inp.value = v; }
+  };
+}
+
 function paintItem(id) {
   ITEMS.sel = id;
   setMyAct({ t: 'reading', v: id });
@@ -1289,6 +1328,7 @@ function paintItem(id) {
     '<div class="row" style="gap:6px;flex-wrap:wrap;margin:10px 0 14px"><span class="badge ' + sevClass(i.sev) + '">' + esc(i.sev || '—') + '</span><span class="badge">' + esc(i.kind) + '</span><span class="badge">' + esc(i.area === 'site' ? 'الموقع' : 'الداشبورد') + '</span><span class="badge info">' + esc(i.status) + '</span></div>' +
     '<div id="cfHost"></div>' +
     '<div class="due-row"><span class="due-lab">موعد التسليم</span><input type="date" id="dueInput" value="' + esc(i.due_at || '') + '">' + dueChip(i) + (i.due_at ? '<button class="btn ghost sm" id="dueClear">امسح</button>' : '') + '</div>' +
+    '<div id="checkHost"></div>' +
     '<div class="retest-row"><button class="btn sm ok" data-set="اتحلت">اتحلت</button><button class="btn sm bad" data-set="لسه فيها مشكلة">لسه فيها مشكلة</button><button class="btn sm ghost" data-set="إعادة اختبار">إعادة اختبار</button></div>' +
     '<dl class="facts">' +
       (i.screen ? '<dt>الشاشة</dt><dd>' + esc(i.screen) + '</dd>' : '') +
@@ -1306,6 +1346,7 @@ function paintItem(id) {
     (notes.length ? notes.map(noteCard).join('') : '<div class="muted" style="font-size:13px">مفيش نوت على البند ده.</div>') +
     '<form class="note-form" id="noteForm"><textarea id="noteText" rows="2" placeholder="اكتب نوت… (Ctrl+Enter يحفظ)"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">حفظ</button></form>';
   $('#backList').onclick = () => paintItemsList();
+  paintChecks(i);
   paintCustomFields(i, $('#cfHost'));
   paintFiles(i.id, $('#filesHost'));
   paintEvents(i.id, $('#auditHost'));

@@ -1,6 +1,8 @@
 /* Kasto service worker — offline shell for the app, never caches API calls. */
-const CACHE = 'kasto-v2';
-const SHELL = ['./', './index.html', './assets/app.css?v=81', './assets/app.js?v=81', './assets/canvas.js?v=81', './manifest.json'];
+const CACHE = 'kasto-v3';
+// only the shell document is precached: assets are cached at runtime under their real,
+// versioned URLs, so a new deploy can never be served from an old precache list
+const SHELL = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('message', (e) => {
   if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
