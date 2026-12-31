@@ -365,7 +365,7 @@ function wireTimelineDrag(body, min, span) {
     if (!r.width) return null;
     return Math.max(0, Math.min(100, (1 - (clientX - r.left) / r.width) * 100));
   };
-  const dayOf = (pct) => Math.round((min + (pct / 100) * span) / dayMs) * dayMs;
+  const dayOf = (pct, mn, sp) => Math.round((mn + (pct / 100) * sp) / dayMs) * dayMs;
   body.querySelectorAll('.tl-bar').forEach(bar => {
     bar.style.cursor = 'grab';
     bar.addEventListener('pointerdown', ev => {
@@ -380,7 +380,7 @@ function wireTimelineDrag(body, min, span) {
       const zone = Math.min(12, r.width * 0.3);
       const edge = isSpan && Math.abs(ev.clientX - r.right) <= zone ? 'start'
         : isSpan && Math.abs(ev.clientX - r.left) <= zone ? 'end' : (isSpan ? 'move' : 'due');
-      TL_DRAG = { t, bar, track, mode: edge, moved: false, preview: null };
+      TL_DRAG = { t, bar, track, mode: edge, moved: false, preview: null, min, span };
       try { bar.setPointerCapture(ev.pointerId); } catch { }
       bar.classList.add('dragging');
     });
@@ -401,7 +401,7 @@ function wireTimelineDrag(body, min, span) {
     d.bar.classList.remove('dragging');
     if (!d.moved || d.preview == null) return;
     const t = d.t;
-    const day = new Date(dayOf(d.preview));
+    const day = new Date(dayOf(d.preview, d.min, d.span));
     const prev = { start_at: t.start_at, due_at: t.due_at };
     const patch = {};
     const base = t.due_at ? new Date(t.due_at) : new Date();
