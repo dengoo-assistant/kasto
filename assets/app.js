@@ -1020,8 +1020,11 @@ function paintSubtasks(taskId) {
   if (f) f.onsubmit = (e) => {
     e.preventDefault();
     const inp = host.querySelector('#tdSubIn');
-    SUB.add(taskId, inp.value); inp.value = '';
+    SUB.add(taskId, inp.value);
     paintSubtasks(taskId); repaintSubChips();
+    // keep the caret in the box: a checklist is typed in one go, not one step per click
+    const next = document.querySelector('#tdSubIn');
+    if (next) next.focus();
   };
 }
 /* the board and the list are already painted when a tick lands: keep their chips honest */
