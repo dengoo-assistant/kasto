@@ -1108,7 +1108,8 @@ async function agentReply(taskId, agent, body) {
     } else if (a && a.type === 'subtask' && Array.isArray(a.items) && a.items.length) {
       a.items.slice(0, 8).forEach(x => SUB.add(taskId, x));
       paintSubtasks(taskId); repaintSubChips();
-      note = ' · ضفت ' + Math.min(8, a.items.length) + ' خطوة';
+      const n = Math.min(8, a.items.length);
+      note = ' · ضفت ' + n + (n > 2 ? ' خطوات' : ' خطوة');
     } else if (a && a.type === 'assign' && a.name) {
       const who = mentionPeople(true).find(p => String(p.name || '').trim() === String(a.name).trim() || String(p.handle || '') === String(a.name).replace(/^@/, ''));
       if (who) {
@@ -1128,7 +1129,7 @@ async function agentReply(taskId, agent, body) {
     '<div><b>' + esc(agent.display_name) + '</b> <span class="muted">الآن</span>' +
     '<div class="td-cbody">' + rich(text) + '</div></div>';
   const h2 = document.getElementById('tdComments');
-  if (h2) h2.append(row);
+  if (h2) { h2.append(row); try { row.scrollIntoView({ block: 'nearest' }); } catch { } }
 }
 
 /* ---------- task detail with comments ---------- */
