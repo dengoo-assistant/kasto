@@ -253,15 +253,85 @@ function renderAltView(mode) {
   for (let i = 0; i < startDow; i++) grid.append(el('div', 'cal-cell is-empty'));
   for (let d = 1; d <= daysIn; d++) {
     const cell = el('div', 'cal-cell' + (d === now.getDate() ? ' is-today' : ''));
+    cell.dataset.day = String(d);
     const items = byDay.get(d) || [];
     cell.innerHTML = '<span class="cal-n">' + d + '</span>' + items.slice(0, 3).map(t =>
-      '<span class="cal-chip st-' + esc(t.status) + '" title="' + esc(t.title) + '">' + esc(short(t.title, 20)) + '</span>').join('') +
+      '<span class="cal-chip st-' + esc(t.status) + '" data-task="' + esc(t.id) + '" title="' + esc(t.title) + '">' + esc(short(t.title, 20)) + '</span>').join('') +
       (items.length > 3 ? '<span class="cal-more">+' + (items.length - 3) + '</span>' : '');
     grid.append(cell);
   }
+  wireCalDrag(cal, y, m);
   cal.append(grid);
   host.append(cal);
   return host;
+}
+
+
+/* ---------- calendar: drag a chip to another day ----------
+   The due date moves only when the server gives the row back; a refused write puts the chip
+   where it was and says so. Pointer events, so the same code works with a finger and a mouse. */
+let CAL_DRAG = null;
+let CAL_WIRED = false;
+
+function wireCalDrag(root, y, m) {
+  root.querySelectorAll('.cal-chip[data-task]').forEach(chip => {
+    chip.addEventListener('pointerdown', ev => {
+      const t = (S.tasks || []).find(x => x.id === chip.dataset.task);
+      if (!t) return;
+      ev.preventDefault();
+      CAL_DRAG = { t, chip, x0: ev.clientX, y0: ev.clientY, moved: false };
+      try { chip.setPointerCapture(ev.pointerId); } catch { }
+      chip.classList.add('dragging');
+    });
+  });
+  if (CAL_WIRED) return;
+  CAL_WIRED = true;
+  const cellAt = (x, yy) => {
+    const e = document.elementFromPoint(x, yy);
+    const c = e && e.closest ? e.closest('.cal-cell') : null;
+    return c && !c.classList.contains('is-empty') ? c : null;
+  };
+  const paintDrop = (c) => {
+    document.querySelectorAll('.cal-cell.drop-ok').forEach(x => x.classList.remove('drop-ok'));
+    if (c) c.classList.add('drop-ok');
+  };
+  document.addEventListener('pointermove', ev => {
+    if (!CAL_DRAG) return;
+    const dx = ev.clientX - CAL_DRAG.x0, dy = ev.clientY - CAL_DRAG.y0;
+    if (!CAL_DRAG.moved && Math.abs(dx) + Math.abs(dy) > 6) CAL_DRAG.moved = true;
+    if (!CAL_DRAG.moved) return;
+    CAL_DRAG.chip.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    paintDrop(cellAt(ev.clientX, ev.clientY));
+  });
+  document.addEventListener('pointerup', async ev => {
+    const d = CAL_DRAG; CAL_DRAG = null;
+    if (!d) return;
+    d.chip.style.transform = '';
+    d.chip.classList.remove('dragging');
+    const target = d.moved ? cellAt(ev.clientX, ev.clientY) : null;
+    paintDrop(null);
+    if (!target) return;
+    const day = Number(target.dataset.day);
+    const old = d.t.due_at ? new Date(d.t.due_at) : new Date();
+    const next = new Date(old.getFullYear(), old.getMonth(), day, old.getHours(), old.getMinutes(), 0, 0);
+    /* the calendar shows one month: moving across a month boundary is a different gesture */
+    if (next.getMonth() !== old.getMonth()) {
+      const now2 = new Date();
+      next.setFullYear(now2.getFullYear(), now2.getMonth(), day);
+    }
+    if (d.t.due_at && next.toDateString() === old.toDateString()) return;
+    const prev = d.t.due_at;
+    d.t.due_at = next.toISOString();
+    if (window.__repaintTasks) window.__repaintTasks();
+    try {
+      await apiWrite('/rest/v1/tasks?id=eq.' + encodeURIComponent(d.t.id), { method: 'PATCH', body: JSON.stringify({ due_at: d.t.due_at }) });
+      toast('اتنقلت لـ ' + day);
+    } catch (e) {
+      d.t.due_at = prev;
+      if (window.__repaintTasks) window.__repaintTasks();
+      toast('مقدرتش أنقلها: ' + e.message);
+    }
+  });
 }
 
 /* ---------- activity with a diff ---------- */

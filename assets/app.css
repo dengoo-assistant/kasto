@@ -1717,3 +1717,11 @@ html[data-theme="dark"] .mp-row.on{box-shadow:inset 0 0 0 1px rgba(124,108,255,.
 html[data-theme="dark"] .mp-sec{color:#9C99B0}
 html[data-theme="dark"] .mp-sec.agent{color:#A79BFF}
 html[data-theme="dark"] .mp-h{color:#8E8BA3}
+
+/* calendar drag: the chip lifts, the day it will land on shows a dashed target */
+.cal-chip{cursor:grab;touch-action:none}
+.cal-chip.dragging{opacity:.85;cursor:grabbing;z-index:6;position:relative;
+  box-shadow:0 10px 22px rgba(16,14,26,.22);transition:none}
+.cal-cell.drop-ok{border-color:var(--brand,var(--accent,#6C5CE7));border-style:dashed;
+  box-shadow:0 0 0 3px rgba(108,92,231,.16);background:var(--brand-soft,rgba(108,92,231,.07))}
+[data-theme="dark"] .cal-cell.drop-ok{background:rgba(108,92,231,.16);border-color:rgba(167,155,255,.7)}
