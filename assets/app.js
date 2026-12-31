@@ -202,6 +202,7 @@ const I18N = {
     auth_in: 'دخول', auth_up: 'حساب جديد',
     tab_canvas: 'الكانفس', tab_tasks: 'المهام', tab_activity: 'النشاط',
     tab_fields: 'الحقول', tab_integrations: 'التكاملات', tab_members: 'الأعضاء',
+    tab_activity_s: 'نشاط', tab_integrations_s: 'تكامل', tab_members_s: 'أعضاء',
     lang_title: 'اللغة والاتجاه', lang_note: 'العربي هو الافتراضي. الإنجليزي بيحوّل الواجهة لاتجاه LTR.',
     lang_ar: 'العربي (RTL)', lang_en: 'English (LTR)',
     set_title: 'الإعدادات', set_logout: 'تسجيل خروج', set_human: 'بشري', set_agent: 'وكيل',
@@ -227,6 +228,7 @@ const I18N = {
     auth_in: 'Sign in', auth_up: 'Create account',
     tab_canvas: 'Canvas', tab_tasks: 'Tasks', tab_activity: 'Activity',
     tab_fields: 'Fields', tab_integrations: 'Integrations', tab_members: 'Members',
+    tab_activity_s: 'Act', tab_integrations_s: 'Integ.', tab_members_s: 'Team',
     lang_title: 'Language & direction', lang_note: 'Arabic is the default. English switches the UI to LTR.',
     lang_ar: 'العربي (RTL)', lang_en: 'English (LTR)',
     set_title: 'Settings', set_logout: 'Sign out', set_human: 'Human', set_agent: 'Agent',
@@ -448,7 +450,9 @@ function renderProject(v) {
       '<span class="state-pill"><span class="dot"></span>' + (S.tab === 'canvas' ? 'شغال' : 'شغال') + '</span>' +
     '</div>' +
     '<div class="proj-tabs">' +
-      [['canvas', T('tab_canvas')], ['tasks', T('tab_tasks')], ['activity', T('tab_activity')], ['fields', T('tab_fields')], ['integrations', T('tab_integrations')], ['members', T('tab_members')]]
+      (window.innerWidth <= 430
+        ? [['canvas', T('tab_canvas')], ['tasks', T('tab_tasks')], ['activity', T('tab_activity_s')], ['fields', T('tab_fields')], ['integrations', T('tab_integrations_s')], ['members', T('tab_members_s')]]
+        : [['canvas', T('tab_canvas')], ['tasks', T('tab_tasks')], ['activity', T('tab_activity')], ['fields', T('tab_fields')], ['integrations', T('tab_integrations')], ['members', T('tab_members')]])
         .map(([k, l]) => '<button data-tab="' + k + '" class="' + (S.tab === k ? 'on' : '') + '">' + l + '</button>').join('') +
     '</div>';
   v.append(head);
@@ -1900,6 +1904,8 @@ async function route() {
   const wantTheme = bootParams.get('theme');
   if (wantRoute) { history.replaceState(null, '', location.pathname + '#' + (wantRoute.startsWith('/') ? wantRoute : '/' + wantRoute)); }
   if (fromHash) saveSession(fromHash);
+  const wantLang = new URLSearchParams(location.search).get('lang');
+  if (wantLang === 'en' || wantLang === 'ar') { LANG = wantLang; try { localStorage.setItem('kasto.lang', LANG); } catch { } }
   applyLang();
   const saved = localStorage.getItem('kasto.s');
   if (saved) { try { S.session = JSON.parse(saved); } catch { } }
