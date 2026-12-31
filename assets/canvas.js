@@ -291,10 +291,19 @@ const CANVAS = {
             const ax = ax0 + ux * padA, ay = ay0 + uy * padA;
             const bx = bx0 - ux * padB, by = by0 - uy * padB;
             if (len > padA + padB + 10) {
-              // bow the edge sideways so two cards sitting close still show a readable link
-              const mx = (ax + bx) / 2 - uy * Math.min(46, len / 4);
-              const my = (ay + by) / 2 + ux * Math.min(46, len / 4);
-              depD += 'M' + Math.round(ax) + ' ' + Math.round(ay) + ' Q' + Math.round(mx) + ' ' + Math.round(my) + ' ' + Math.round(bx) + ' ' + Math.round(by) + ' ';
+              // an orthogonal route: out of the card, across the gap, then into the other card.
+              // It reads as a wire rather than a stray curve, and it stays visible when the two
+              // cards sit close together.
+              const R = 8;
+              const sgn = dx >= 0 ? 1 : -1;
+              const ax2 = ax + sgn * R;
+              const bx2 = bx - sgn * R;
+              depD += 'M' + Math.round(ax) + ' ' + Math.round(ay) +
+                ' L' + Math.round(ax2) + ' ' + Math.round(ay) +
+                ' Q' + Math.round(ax2 + sgn * R) + ' ' + Math.round(ay) + ' ' + Math.round(ax2 + sgn * R) + ' ' + Math.round(ay + (by >= ay ? R : -R)) +
+                ' L' + Math.round(ax2 + sgn * R) + ' ' + Math.round(by - (by >= ay ? R : -R)) +
+                ' Q' + Math.round(ax2 + sgn * R) + ' ' + Math.round(by) + ' ' + Math.round(bx2) + ' ' + Math.round(by) +
+                ' L' + Math.round(bx) + ' ' + Math.round(by) + ' ';
             }
           });
         });
