@@ -450,7 +450,7 @@ pre{background:#F7F5FF;border:1px solid var(--line);border-radius:10px;padding:1
 .live-close{display:none}
 
 /* ---------- items: stats, chips, sort ---------- */
-.statsbar{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-bottom:12px}
+.statsbar{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px 14px 8px;margin-bottom:8px}
 .sb-row{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:13px}
 .sb-row b{font-size:16px;margin-inline-end:6px}
 .sb-row b.ok{color:#1FB57A}.sb-row b.bad{color:var(--human)}
@@ -809,7 +809,7 @@ html[data-theme="dark"] .prio.p2{background:#403214;color:#F3C775}
 }
 
 /* items table view (desktop) */
-.itable-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.itable-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .itable{width:100%;border-collapse:collapse;font-size:12.5px}
 .itable th{text-align:start;font-weight:600;color:var(--ink-3);font-size:11.5px;padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--line-2)}
 .itable td{padding:6px 8px;border-bottom:1px solid var(--line-2);vertical-align:middle}
@@ -827,7 +827,7 @@ html[data-theme="dark"] .prio.p2{background:#403214;color:#F3C775}
 .itable .c-title{min-width:280px}
 .c-tags{white-space:nowrap;color:var(--ink-3)}
 .c-tags .tag{margin-inline-start:0;margin-inline-end:4px}
-@media(max-width:900px){.itable-wrap,.itable{display:none}}
+
 
 /* timeline */
 .tl{padding:2px 2px 20px}
@@ -886,3 +886,8 @@ input[type="url"]::placeholder,input[type="email"]::placeholder{direction:ltr;te
 }
 .sk-row{height:14px;border-radius:7px;background:linear-gradient(90deg,var(--line-2) 25%,var(--line) 37%,var(--line-2) 63%);background-size:400% 100%;animation:sk 1.2s ease-in-out infinite;margin:6px 0}
 @keyframes sk{0%{background-position:100% 0}100%{background-position:0 0}}
+
+/* keep the item filters close to the numbers */
+.statsbar .sb-prog{margin:6px 0 2px}
+.statsbar .sb-pct{margin-top:2px}
+#itemsPage .filters{margin-top:2px}

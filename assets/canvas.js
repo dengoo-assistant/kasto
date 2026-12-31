@@ -30,7 +30,12 @@ const CANVAS = {
     this.bindPan();
     this.bindTool();
     this.subscribe();
-    requestAnimationFrame(() => this.applyPan());
+    this.pan = this.readPan();
+    requestAnimationFrame(() => {
+      this.applyPan();
+      // a saved pan that leaves almost nothing on screen is worse than no pan at all
+      if (this.visibleFraction() < 0.3) this.fit();
+    });
   },
 
   /* ---------- data → cards ---------- */
@@ -250,8 +255,11 @@ const CANVAS = {
       wrap.classList.add('panning');
       wrap.setPointerCapture(e.pointerId);
       const sx = e.clientX - this.pan.x, sy = e.clientY - this.pan.y;
-      const move = (ev) => { this.pan.x = ev.clientX - sx; this.pan.y = ev.clientY - sy; this.applyPan(); };
-      const up = () => { wrap.classList.remove('panning'); wrap.removeEventListener('pointermove', move); wrap.removeEventListener('pointerup', up); };
+      const move = (ev) => {
+        this.pan = this.clampPan({ x: ev.clientX - sx, y: ev.clientY - sy });
+        this.applyPan();
+      };
+      const up = () => { wrap.classList.remove('panning'); this.savePan(); wrap.removeEventListener('pointermove', move); wrap.removeEventListener('pointerup', up); };
       wrap.addEventListener('pointermove', move);
       wrap.addEventListener('pointerup', up);
     });
@@ -260,6 +268,70 @@ const CANVAS = {
       const r = wrap.getBoundingClientRect();
       this.sendCursor(e.clientX - r.left, e.clientY - r.top);
     });
+  },
+
+  readPan() {
+    try {
+      const raw = localStorage.getItem('kasto.pan.' + (S.project && S.project.id));
+      if (!raw) return { x: 0, y: 0 };
+      const o = JSON.parse(raw);
+      if (typeof o.x !== 'number' || typeof o.y !== 'number') return { x: 0, y: 0 };
+      return { x: o.x, y: o.y };
+    } catch { return { x: 0, y: 0 }; }
+  },
+  savePan() {
+    try { localStorage.setItem('kasto.pan.' + (S.project && S.project.id), JSON.stringify(this.pan)); } catch { }
+  },
+
+  bounds() {
+    if (!this.layer) return null;
+    const cards = [...this.layer.querySelectorAll('.card-abs')];
+    if (!cards.length) return null;
+    let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+    cards.forEach(c => {
+      const l = parseFloat(c.style.left) || 0, t = parseFloat(c.style.top) || 0;
+      const w = c.offsetWidth || 236, h = c.offsetHeight || 126;
+      x1 = Math.min(x1, l); y1 = Math.min(y1, t); x2 = Math.max(x2, l + w); y2 = Math.max(y2, t + h);
+    });
+    if (!isFinite(x1)) return null;
+    return { x1, y1, x2, y2, w: x2 - x1, h: y2 - y1 };
+  },
+
+  clampPan(p) {
+    const b = this.bounds();
+    if (!b || !this.wrap) return p;
+    const W = this.wrap.clientWidth, H = this.wrap.clientHeight;
+    // keep at least ~35% of the viewport covered by content on each axis
+    const kx = Math.min(b.w, W * 0.35), ky = Math.min(b.h, H * 0.35);
+    const minX = kx - b.x2, maxX = W - kx - b.x1;
+    const minY = ky - b.y2, maxY = H - ky - b.y1;
+    return {
+      x: Math.max(Math.min(p.x, maxX), Math.min(minX, maxX)),
+      y: Math.max(Math.min(p.y, maxY), Math.min(minY, maxY))
+    };
+  },
+
+  visibleFraction() {
+    const b = this.bounds();
+    if (!b || !this.wrap) return 1;
+    const W = this.wrap.clientWidth, H = this.wrap.clientHeight;
+    const vx1 = Math.max(b.x1, -this.pan.x), vy1 = Math.max(b.y1, -this.pan.y);
+    const vx2 = Math.min(b.x2, W - this.pan.x), vy2 = Math.min(b.y2, H - this.pan.y);
+    const iw = Math.max(0, vx2 - vx1), ih = Math.max(0, vy2 - vy1);
+    const area = b.w * b.h;
+    return area > 0 ? (iw * ih) / area : 0;
+  },
+
+  fit(margin) {
+    const b = this.bounds();
+    if (!b || !this.wrap) return;
+    const m = margin || 28;
+    const W = this.wrap.clientWidth, H = this.wrap.clientHeight;
+    const x = b.w <= W - m * 2 ? m + ((W - m * 2) - b.w) / 2 - b.x1 : m - b.x1;
+    const y = b.h <= H - m * 2 ? m + ((H - m * 2) - b.h) / 2 - b.y1 : m - b.y1;
+    this.pan = { x: Math.round(x), y: Math.round(y) };
+    this.applyPan();
+    this.savePan();
   },
 
   applyPan() {
@@ -288,6 +360,14 @@ const CANVAS = {
       t.append(b);
       if (i === 0) t.append(el('div', 'sep'));
     });
+    if (!flow) {
+      const fitBtn = el('button');
+      fitBtn.title = 'ملاءمة الشاشة (F)';
+      fitBtn.setAttribute('aria-label', 'ملاءمة الشاشة');
+      fitBtn.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V5.5A1.5 1.5 0 015.5 4H9M15 4h3.5A1.5 1.5 0 0120 5.5V9M20 15v3.5a1.5 1.5 0 01-1.5 1.5H15M9 20H5.5A1.5 1.5 0 014 18.5V15"/></svg>';
+      fitBtn.onclick = () => this.fit();
+      t.append(fitBtn);
+    }
     const add = el('button');
     add.title = 'نوت جديد';
     add.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';

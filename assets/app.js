@@ -256,7 +256,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '121';
+const APP_V = '126';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -776,8 +776,8 @@ async function openTask(id) {
 
 function renderItemsTab(pane) {
   const wrap = el('div', 'pad');
-  wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">البنود</h2>' +
-    '<div class="muted">كل بنود المشروع في مكان واحد — عدّل الخانات مباشرة من الجدول.</div></div>' +
+  wrap.innerHTML = '<div class="spread" style="margin-bottom:10px"><div><h2 style="font-size:17px">' + (LANG === 'en' ? 'Items' : 'البنود') + '</h2>' +
+    '<div class="muted">' + (LANG === 'en' ? 'Every item in one place — edit any cell straight from the table.' : 'كل بنود المشروع في مكان واحد — عدّل الخانات مباشرة من الجدول.') + '</div></div>' +
     '</div><div id="itemsPage"></div>';
   pane.append(wrap);
   paintItemsList('#itemsPage');
@@ -820,7 +820,7 @@ function renderTimeline(host) {
 function renderTasksTab(v) {
   const wrap = el('div', 'pad');
   wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">المهام</h2><div class="muted">تاسكات المشروع — بشر ووكلاء على نفس الجدول.</div></div>' +
-    '<div class="row"><div class="sortseg" id="tvSeg"><button class="seg' + (TV.mode === 'list' ? ' on' : '') + '" data-tv="list">قايمة</button><button class="seg' + (TV.mode === 'board' ? ' on' : '') + '" data-tv="board">كانبان</button><button class="seg' + (TV.mode === 'timeline' ? ' on' : '') + '" data-tv="timeline">تايم لاين</button></div>' +
+    '<div class="row"><div class="sortseg" id="tvSeg"><button class="seg' + (TV.mode === 'list' ? ' on' : '') + '" data-tv="list">قايمة</button><button class="seg' + (TV.mode === 'board' ? ' on' : '') + '" data-tv="board">كانبان</button><button class="seg' + (TV.mode === 'timeline' ? ' on' : '') + '" data-tv="timeline">' + (LANG === 'en' ? 'Timeline' : 'تايم لاين') + '</button></div>' +
     '<button class="btn primary" data-go="task">+ تاسك</button></div></div>';
   const host = el('div');
   wrap.append(host); v.append(wrap);
@@ -885,7 +885,7 @@ function renderFieldsTab(v) {
     if (!defs.length) { host.innerHTML = '<div class="empty"><h3>' + T('f_empty_t') + '</h3><p>' + T('f_empty_p') + '</p></div>'; return; }
     host.innerHTML = '<div class="cf-rows">' + defs.map(d =>
       '<div class="cf-row" data-k="' + esc(d.key) + '"><div><b>' + esc(d.label) + '</b>' +
-      '<div class="muted" style="font-size:12px">' + esc(CF_TYPES[d.type] || d.type) +
+      '<div class="muted" style="font-size:12px">' + esc(cfTypeLabel(d.type)) +
       (d.options && d.options.length ? ' · ' + esc(d.options.join(' · ')) : '') + '</div></div>' +
       '<button class="btn ghost sm" data-del="' + esc(d.key) + '">' + T('f_del') + '</button></div>').join('') + '</div>';
     host.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
@@ -916,6 +916,7 @@ function renderFieldsTab(v) {
 }
 
 const CF_TYPES = { text: 'نص', select: 'اختيار من قائمة', number: 'رقم', date: 'تاريخ' };
+const cfTypeLabel = (k) => LANG === 'en' ? ({ text: 'Text', select: 'Select', number: 'Number', date: 'Date' }[k] || k) : (CF_TYPES[k] || k);
 
 function paintCustomFields(i, host) {
   if (!host) return;
@@ -1202,25 +1203,25 @@ function paintItemsList(root) {
 
   b.innerHTML =
     '<div class="statsbar"><div class="sb-row">' +
-      '<span class="sb-k">الإجمالي</span><b>' + total + '</b><span class="sb-k">مفتوح</span><b>' + open + '</b>' +
-      '<span class="sb-k">اتحل</span><b class="ok">' + fixed + '</b><span class="sb-k">خطورة عالية</span><b class="bad">' + hot + '</b>' +
-    '</div><div class="sb-prog"><i style="width:' + pct + '%"></i></div><div class="sb-pct">' + pct + '% خلص</div></div>' +
-    '<div class="filters"><input id="iq" placeholder="دوّر في البنود…" value="' + esc(ITEMS.q) + '">' +
-      '<select id="ist"><option value="">كل الحالات</option>' + ['جديد', 'اتحلت', 'إعادة اختبار'].map(x => '<option' + (ITEMS.status === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
-      '<select id="isv"><option value="">كل الخطورات</option>' + ['عالي', 'متوسط', 'منخفض'].map(x => '<option' + (ITEMS.sev === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div>' +
-    '<div class="chips">' + chip('area', '', 'كل الأماكن') + chip('area', 'site', 'الموقع') + chip('area', 'dash', 'الداشبورد') +
-      chip('kind', '', 'كل الأنواع') + KINDS.map(k => chip('kind', k, k)).join('') +
-      '<button class="fchip' + (ITEMS.deliver ? ' on' : '') + '" data-f="deliver" data-v="1">للتسليم</button>' +
+      '<span class="sb-k">' + (LANG === 'en' ? 'Total' : 'الإجمالي') + '</span><b>' + total + '</b><span class="sb-k">' + (LANG === 'en' ? 'Open' : 'مفتوح') + '</span><b>' + open + '</b>' +
+      '<span class="sb-k">' + (LANG === 'en' ? 'Fixed' : 'اتحل') + '</span><b class="ok">' + fixed + '</b><span class="sb-k">' + (LANG === 'en' ? 'High severity' : 'خطورة عالية') + '</span><b class="bad">' + hot + '</b>' +
+    '</div><div class="sb-prog"><i style="width:' + pct + '%"></i></div><div class="sb-pct">' + pct + '% ' + (LANG === 'en' ? 'done' : 'خلص') + '</div></div>' +
+    '<div class="filters"><input id="iq" placeholder="' + (LANG === 'en' ? 'Search items…' : 'دوّر في البنود…') + '" value="' + esc(ITEMS.q) + '">' +
+      '<select id="ist"><option value="">' + (LANG === 'en' ? 'All statuses' : 'كل الحالات') + '</option>' + ['جديد', 'اتحلت', 'إعادة اختبار'].map(x => '<option' + (ITEMS.status === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select>' +
+      '<select id="isv"><option value="">' + (LANG === 'en' ? 'All severities' : 'كل الخطورة') + '</option>' + ['عالي', 'متوسط', 'منخفض'].map(x => '<option' + (ITEMS.sev === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div>' +
+    '<div class="chips">' + chip('area', '', LANG === 'en' ? 'All areas' : 'كل الأماكن') + chip('area', 'site', LANG === 'en' ? 'Site' : 'الموقع') + chip('area', 'dash', LANG === 'en' ? 'Dashboard' : 'الداشبورد') +
+      chip('kind', '', LANG === 'en' ? 'All kinds' : 'كل الأنواع') + KINDS.map(k => chip('kind', k, k)).join('') +
+      '<button class="fchip' + (ITEMS.deliver ? ' on' : '') + '" data-f="deliver" data-v="1">' + (LANG === 'en' ? 'To deliver' : 'للتسليم') + '</button>' +
       [...new Set(S.items.flatMap(x => x.tags || []))].slice(0, 8).map(t => chip('tag', t, '#' + t)).join('') +
-      '<button class="fchip clear" data-clear="1">مسح الفلاتر</button></div>' +
-    (root && window.innerWidth > 900 ? '<div class="sortseg" style="margin-bottom:10px">' +
-      [['table', 'جدول'], ['list', 'كروت']].map(([k, l]) => '<button class="seg' + (ITEMS.view === k ? ' on' : '') + '" data-iv="' + k + '">' + l + '</button>').join('') + '</div>' : '') +
-    '<div class="sortseg">' + [['manual', 'يدوي'], ['num', 'الترتيب'], ['sev', 'الخطورة'], ['status', 'الحالة']].map(([k, l]) =>
+      '<button class="fchip clear" data-clear="1">' + (LANG === 'en' ? 'Clear filters' : 'مسح الفلاتر') + '</button></div>' +
+    (root ? '<div class="sortseg" style="margin-bottom:10px">' +
+      [['table', LANG === 'en' ? 'Table' : 'جدول'], ['list', LANG === 'en' ? 'Cards' : 'كروت']].map(([k, l]) => '<button class="seg' + (ITEMS.view === k ? ' on' : '') + '" data-iv="' + k + '">' + l + '</button>').join('') + '</div>' : '') +
+    '<div class="sortseg">' + [['manual', LANG === 'en' ? 'Manual' : 'يدوي'], ['num', LANG === 'en' ? 'Order' : 'الترتيب'], ['sev', LANG === 'en' ? 'Severity' : 'الخطورة'], ['status', LANG === 'en' ? 'Status' : 'الحالة']].map(([k, l]) =>
       '<button class="seg' + (ITEMS.sort === k ? ' on' : '') + '" data-sort="' + k + '">' + l + '</button>').join('') + '</div>' +
-    '<div class="muted" style="font-size:12px;margin-bottom:8px">' + rows.length + ' بند معروض</div><div id="itemList"></div>';
+    '<div class="muted" style="font-size:12px;margin-bottom:8px">' + rows.length + (LANG === 'en' ? ' items shown' : ' بند معروض') + '</div><div id="itemList"></div>';
 
   const list = b.querySelector('#itemList');
-  if (root && ITEMS.view === 'table' && window.innerWidth > 900) { paintItemsTable(list, rows); }
+  if (root && ITEMS.view === 'table') { paintItemsTable(list, rows); }
   else { list.textContent = ''; rows.slice(0, 200).forEach(i => {
     const btn = el('button', 'ritem' + (ITEMS.sel === i.id ? ' on' : ''));
     btn.innerHTML = '<span class="ritem-num">' + esc(i.num || '—') + '</span><span><b>' + esc(i.title) + '</b>' +
@@ -2360,6 +2361,11 @@ async function route() {
   document.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); focusSearch(); }
     if (e.key === 'Escape') { closeModal(); closeSlide(); toggleSide(false); }
+    const tag = (e.target && e.target.tagName) || '';
+    if (e.key.toLowerCase() === 'f' && !e.metaKey && !e.ctrlKey && !/INPUT|TEXTAREA|SELECT/.test(tag) && !e.target.isContentEditable
+      && typeof CANVAS !== 'undefined' && CANVAS.wrap && CANVAS.layer && !CANVAS.isFlow()) {
+      e.preventDefault(); CANVAS.fit();
+    }
   });
 
   window.addEventListener('hashchange', route);
