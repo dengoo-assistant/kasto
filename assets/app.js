@@ -1015,23 +1015,73 @@ function modalAgent() {
   };
 }
 
+const TEMPLATES = {
+  blank: { label: 'فاضي', brief: '', items: [] },
+  product: {
+    label: 'مراجعة منتج',
+    brief: 'مراجعة شاملة للموقع والداشبورد قبل الإطلاق.',
+    items: [
+      ['الصفحة الرئيسية — أول انطباع', 'ملاحظة', 'site', 'متوسط'],
+      ['التسجيل والدخول', 'بج', 'site', 'عالي'],
+      ['صفحة الدفع وإتمام الطلب', 'بج', 'site', 'عالي'],
+      ['الداشبورد — الأرقام الأساسية', 'ملاحظة', 'dash', 'متوسط'],
+      ['الموبايل ٣٩٠ — التصفح والتنقل', 'بج', 'site', 'عالي'],
+      ['سياسات الاستخدام والخصوصية', 'اقتراح', 'site', 'منخفض']
+    ]
+  },
+  design: {
+    label: 'مراجعة تصميم',
+    brief: 'مراجعة بصرية للهوية والشاشات الأساسية.',
+    items: [
+      ['الهوية — الألوان والخطوط', 'ملاحظة', 'site', 'عالي'],
+      ['شاشة الدخول', 'ملاحظة', 'site', 'متوسط'],
+      ['القوائم والتنقل', 'اقتراح', 'site', 'متوسط'],
+      ['حالات الفراغ والأخطاء', 'ملاحظة', 'dash', 'متوسط']
+    ]
+  },
+  launch: {
+    label: 'تتبّع إطلاق',
+    brief: 'كل حاجة لازم تخلص قبل ما ننزل.',
+    items: [
+      ['مراجعة المحتوى والنسخ', 'ملاحظة', 'site', 'عالي'],
+      ['اختبار الدفع على حساب حقيقي', 'بج', 'site', 'عالي'],
+      ['النسخ الاحتياطي والمراقبة', 'ملاحظة', 'dash', 'عالي'],
+      ['خطة الإعلان الأول', 'اقتراح', 'dash', 'متوسط']
+    ]
+  }
+};
+
 function modalProject() {
+  const opts = Object.entries(TEMPLATES).map(([k, t]) => '<option value="' + k + '">' + esc(t.label) + '</option>').join('');
   openModal('<h2>مشروع جديد</h2><div class="form-grid">' +
     '<label>الاسم<input id="pName" placeholder="اسم المشروع"></label>' +
     '<label>وصف قصير<textarea id="pBrief" rows="2"></textarea></label>' +
+    '<label>ابدأ من قالب<select id="pTpl">' + opts + '</select></label>' +
+    '<p class="muted" id="pTplHint"></p>' +
     '</div><div class="actions"><button class="btn primary" id="pSave">إنشاء</button><button class="btn ghost" id="pCancel">إلغاء</button></div>');
+  const hint = () => {
+    const t = TEMPLATES[$('#pTpl').value];
+    $('#pTplHint').textContent = t.items.length ? 'هيتضاف ' + t.items.length + ' بنود جاهزة تعدّل عليها.' : 'مشروع فاضي — تضيف بنود بنفسك.';
+    if (!$('#pBrief').value.trim()) $('#pBrief').value = t.brief || '';
+  };
+  $('#pTpl').onchange = hint; hint();
   $('#pCancel').onclick = closeModal;
   $('#pSave').onclick = async () => {
     const name = $('#pName').value.trim(); if (!name) return toast('اكتب اسم المشروع');
-    const slug = name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '') || ('p' + Date.now());
+    const tpl = TEMPLATES[$('#pTpl').value] || TEMPLATES.blank;
+    let slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    if (slug.length < 2) slug = 'p' + Date.now().toString(36);
+    const btn = $('#pSave'); btn.disabled = true;
     try {
       const proj = await api('/rest/v1/rpc/create_project', { method: 'POST', body: JSON.stringify({ p_name: name, p_slug: slug, p_brief: $('#pBrief').value.trim() || null }) });
+      if (tpl.items.length) {
+        const rows = tpl.items.map((it, n) => ({ project_id: proj.id, key: (proj.slug || slug) + '-' + (n + 1), num: String(n + 1), kind: it[1], area: it[2], sev: it[3], status: 'جديد', title: it[0] }));
+        try { await api('/rest/v1/items', { method: 'POST', body: JSON.stringify(rows) }); } catch (e) { toast('المشروع اتعمل بس البنود مش اتنزلت'); }
+      }
       closeModal(); toast('اتعمل المشروع'); await loadProjects(); location.hash = '#/p/' + (proj.slug || slug);
-    } catch (e) { toast('مش اتعمل: ' + e.message); }
+    } catch (e) { toast('مش اتعمل: ' + e.message); btn.disabled = false; }
   };
 }
-
-
 
 /* ---------- presence: what people are doing ---------- */
 const actLabel = (t) => ({ typing: 'بيكتب…', reading: 'بيقرا', replying: 'بيرد' }[t] || 'موجود');
