@@ -435,12 +435,28 @@ Deno.serve(async (req) => {
   const url = new URL(req.url);
   if (url.pathname.endsWith("/admin/agent")) return createAgent(req);
   if (url.pathname.endsWith("/dispatch")) {
-    const auth = req.headers.get("authorization") || "";
+    const auth = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");
     const svc = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-    if (!svc || auth.replace(/^Bearer\s+/i, "") !== svc) return json({ error: "forbidden" }, 403);
     const body = await req.json().catch(() => ({}));
     const taskId = body.task_id ?? body?.record?.id;
-    if (!taskId) return json({ error: "task_id required" }, 400);
+    if (!taskId) return json({ task_id: "required" }, 400);
+
+    // two callers are legitimate: the database trigger (service role), and a signed-in owner or
+    // admin of the task's project pressing assign in the board. Anything else is refused.
+    let allowed = !!svc && auth === svc;
+    if (!allowed && auth) {
+      const { data: userData } = await db.auth.getUser(auth);
+      const uid = userData?.user?.id;
+      if (uid) {
+        const { data: task } = await db.from("tasks").select("project_id").eq("id", taskId).maybeSingle();
+        if (task) {
+          const { data: member } = await db.from("project_members")
+            .select("role").eq("project_id", task.project_id).eq("profile_id", uid).maybeSingle();
+          allowed = !!member && ["owner", "admin"].includes(member.role);
+        }
+      }
+    }
+    if (!allowed) return json({ error: "forbidden" }, 403);
     return json(await dispatchTask(taskId));
   }
   return handle(req);
