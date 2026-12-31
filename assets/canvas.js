@@ -2,6 +2,7 @@
 const CT = (en, ar) => (typeof LANG !== 'undefined' && LANG === 'en') ? en : ar;
 const ZMIN = 0.2, ZMAX = 2.5;
 
+const auth_hidden = () => { const a = document.getElementById('auth'); return !a || a.hidden; };
 const CANVAS = {
   wrap: null, layer: null, wires: null, pill: null,
   pan: { x: 0, y: 0 },
@@ -37,12 +38,16 @@ const CANVAS = {
     this.bindTool();
     this.bindZoom();
     this.subscribe();
+    // keep the agents' working cursors parked on their cards as the board pans and zooms
+    clearInterval(this._workTick);
+    this._workTick = setInterval(() => { if (!auth_hidden()) { try { this.paintAgentWork(); } catch { } } }, 8000);
     this.pan = this.readPan();
     this.zoom = this.readZoom();
     requestAnimationFrame(() => {
       // the board opens on the whole project: every card on screen first, zoom after
       this.fit();
       this.paintZoom();
+      this.paintAgentWork();
     });
   },
 
@@ -676,6 +681,15 @@ const CANVAS = {
     });
   },
 
+  /* the pill on a cursor: avatar + name, and an AI tag + working dots for an agent */
+  cursorHTML(kind, name, verb) {
+    const agent = kind === 'agent';
+    const av = '<span class="av2" style="' + (agent ? 'background:rgba(255,255,255,.22);color:#fff' : 'background:rgba(255,255,255,.92);color:#FF6B4A') + '">' + (agent ? '✦' : esc(initials(name || '?'))) + '</span>';
+    return '<svg width="18" height="18" viewBox="0 0 24 24" fill="' + (agent ? '#6C5CE7' : '#FF6B4A') + '"><path d="M5 3l14 10-6 1.5L10.5 21 5 3z"/></svg>' +
+      '<span class="lbl">' + av + esc(name || '') + (agent ? '<span class="ai">AI</span>' : '') +
+      (verb ? '<span class="work"><i></i><i></i><i></i></span>' + esc(verb) : '') + '</span>';
+  },
+
   paintGhosts() {
     this.paintPeerActivity();
     if (!this.wrap) return;
@@ -684,9 +698,57 @@ const CANVAS = {
       if (p.cx == null) return;
       const g = el('div', 'peer-cursor' + (p.kind === 'agent' ? ' agent' : ''));
       g.style.transform = 'translate(' + p.cx + 'px,' + p.cy + 'px)';
-      g.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="' + (p.kind === 'agent' ? '#6C5CE7' : '#FF6B4A') + '"><path d="M5 3l14 10-6 1.5L10.5 21 5 3z"/></svg><span class="lbl">' + esc(p.name || '') + '</span>';
+      g.innerHTML = this.cursorHTML(p.kind, p.name, p.act ? actLabel(p.act.t) : '');
       this.wrap.append(g);
     });
+    this.paintAgentWork();
+  },
+
+  /* agents that touched something in the last hour keep a working cursor by that card:
+     it is driven by their real activity, not by a timer */
+  paintAgentWork() {
+    if (!this.wrap || this.isFlow()) return;
+    $$('.agent-work', this.wrap).forEach(g => g.remove());
+    const now = Date.now();
+    const latest = new Map();
+    (S.feed || []).forEach(f => {
+      const w = f.who || {};
+      if (w.kind !== 'agent') return;
+      const at = f.at ? new Date(f.at).getTime() : 0;
+      if (!at || now - at > 24 * 3600000) return;
+      const key = w.id || w.display_name || 'agent';
+      if (!latest.has(key)) latest.set(key, f);
+    });
+    const wrapRect = this.wrap.getBoundingClientRect();
+    [...latest.entries()].slice(0, 2).forEach(([key, f], i) => {
+      const verb = f.kind === 'note' ? 'بيكتب' : f.kind === 'reply' ? 'بيرد' : f.kind === 'task' ? 'على تاسك' : 'بيشتغل';
+      // only ever park on a card that is really on the board, never on a made-up spot
+      const card = this.cardForFeed(f);
+      if (!card) return;
+      const r = card.getBoundingClientRect();
+      if (r.bottom < wrapRect.top || r.top > wrapRect.bottom) return;
+      let x = r.left - wrapRect.left + Math.min(70, r.width * .5);
+      let y = r.top - wrapRect.top + Math.min(46, r.height * .4);
+      const g = el('div', 'peer-cursor agent agent-work');
+      const maxX = Math.min(this.wrap.clientWidth, window.innerWidth) - 80;
+      const maxY = Math.min(this.wrap.clientHeight, window.innerHeight) - 60;
+      x = Math.max(12, Math.min(maxX, x));
+      y = Math.max(12, Math.min(maxY, y));
+      g.style.transform = 'translate(' + Math.round(x) + 'px,' + Math.round(y) + 'px)';
+      g.innerHTML = this.cursorHTML('agent', f.who.display_name, verb);
+      this.wrap.append(g);
+    });
+  },
+
+  cardForFeed(f) {
+    if (!this.layer) return null;
+    if (f.note_id) { const c = this.layer.querySelector('.card-abs[data-note="' + f.note_id + '"]'); if (c) return c; }
+    const title = String(f.item_title || f.text || '').slice(0, 18);
+    if (title) {
+      const hit = [...this.layer.querySelectorAll('.card-abs')].find(c => (c.textContent || '').includes(title));
+      if (hit) return hit;
+    }
+    return null;
   }
 };
 

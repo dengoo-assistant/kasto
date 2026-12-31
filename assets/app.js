@@ -18,6 +18,29 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<'
 const toast = (m) => { const t = el('div', 'toast', esc(m)); $('#toasts').append(t); setTimeout(() => t.remove(), 3600); };
 const initials = (n) => (n || '?').trim().split(/\s+/).map(w => w[0]).slice(0, 2).join('');
 
+/* humans are circles, agents are squircles with the spark: one look, used everywhere */
+function personHue(name) {
+  let h = 0;
+  const t = String(name || '?');
+  for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
+  return 8 + (h % 34);
+}
+function avatarHTML(p, size) {
+  const agent = p && p.kind === 'agent';
+  const name = (p && p.display_name) || '؟';
+  const cls = 'avatar ' + (size || '') + (agent ? ' agent' : '');
+  const style = agent ? '' : ' style="--h:' + personHue(name) + '"';
+  return '<span class="' + cls + '"' + style + ' title="' + esc(name) + '">' + esc(initials(name)) + '</span>';
+}
+/* any avatar rendered elsewhere still gets its own colour */
+function paintAvatarHues(root) {
+  (root || document).querySelectorAll('.avatar:not(.agent),.av:not(.agent)').forEach(el => {
+    if (el.dataset.hue) return;
+    el.style.setProperty('--h', personHue(el.getAttribute('title') || el.textContent || '?'));
+    el.dataset.hue = '1';
+  });
+}
+
 async function refreshSession() {
   if (!S.session || !S.session.refresh_token) return false;
   if (S.refreshing) return S.refreshing;
@@ -256,7 +279,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '158';
+const APP_V = '159';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -405,7 +428,8 @@ function paintShell() {
   const people = S.members.length ? S.members : (S.me ? [S.me] : []);
   const fp = $('#facepile'), more = $('#faceMore');
   if (fp) {
-    fp.innerHTML = people.slice(0, 4).map(p => '<span class="avatar ' + (p.kind === 'agent' ? 'agent' : '') + '" title="' + esc(p.display_name) + '">' + esc(initials(p.display_name)) + '</span>').join('');
+    const liveIds = new Set([...(CANVAS.peers || new Map()).values()].map(x => x && x.id).filter(Boolean));
+    fp.innerHTML = people.slice(0, 4).map(p => '<span class="avatar ' + (p.kind === 'agent' ? 'agent' : '') + '" style="--h:' + personHue(p.display_name) + '" title="' + esc(p.display_name) + '">' + esc(initials(p.display_name)) + (liveIds.has(p.id) ? '<i class="on"></i>' : '') + '</span>').join('');
     if (more) { more.hidden = people.length <= 4; more.textContent = people.length > 4 ? '+' + (people.length - 4) : ''; }
   }
 }
@@ -421,6 +445,7 @@ function fitProjectTabs() {
 }
 function render() {
   paintShell();
+  setTimeout(() => { try { paintAvatarHues(); } catch { } }, 0);
   setTimeout(ensureLiveFab, 0);
   const v = $('#view'); v.innerHTML = '';
   if (S.view === 'home') return S.project ? renderProject(v) : renderProjectsHome(v);
@@ -551,8 +576,8 @@ function paintLiveList(list) {
   list.innerHTML = S.feed.slice(0, 14).map(f => {
     const w = f.who || {};
     const verb = f.kind === 'note' ? 'كتب نوت' : f.kind === 'reply' ? 'رد على نوت' : f.kind === 'task' ? 'اتكلّف بتاسك' : f.kind === 'mention' ? 'منشن' : 'عمل حركة';
-    return '<div class="live-row"><span class="av ' + (w.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(w.display_name)) + '</span>' +
-      '<div><div class="live-txt"><b>' + esc(w.display_name || 'النظام') + '</b> ' + verb + (f.text ? ': ' + esc(String(f.text).slice(0, 90)) : '') + '</div>' +
+    return '<div class="live-row"><span class="av ' + (w.kind === 'agent' ? 'agent' : '') + '" style="--h:' + personHue(w.display_name) + '">' + esc(initials(w.display_name)) + '</span>' +
+      '<div><div class="live-txt"><span class="live-who"><b>' + esc(w.display_name || 'النظام') + '</b>' + (w.kind === 'agent' ? '<span class="live-ai">AI</span>' : '') + '</span> ' + verb + (f.text ? ': ' + esc(String(f.text).slice(0, 90)) : '') + '</div>' +
       '<div class="live-time">' + when(f.at) + '</div></div></div>';
   }).join('');
 }
@@ -1009,14 +1034,30 @@ async function renderIntegrationsTab(v) {
 function renderMembersTab(v) {
   const wrap = el('div', 'pad');
   wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">الأعضاء</h2><div class="muted">بشر ووكلاء في نفس المشروع.</div></div><div class="row"><button class="btn" data-go="invite">دعوة</button><button class="btn" data-go="agent">+ وكيل</button></div></div>';
-  const g = el('div', 'grid g2');
-  S.members.forEach(m => {
-    const c = el('div', 'card');
-    c.innerHTML = '<div class="row"><span class="avatar lg ' + (m.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(m.display_name)) + '</span>' +
-      '<div style="flex:1"><div style="font-weight:600">' + esc(m.display_name) + '</div><div class="muted" style="font-size:12.5px"><span class="handle">@' + esc(m.handle) + '</span></div></div>' +
+  const humans = S.members.filter(m => m.kind !== 'agent');
+  const agents = S.members.filter(m => m.kind === 'agent');
+  const liveIds = new Set([...(CANVAS.peers || new Map()).values()].map(p => p && p.id).filter(Boolean));
+  const memberCard = (m) => {
+    const on = liveIds.has(m.id);
+    const c = el('div', 'card member-card');
+    c.innerHTML = '<div class="row">' + avatarHTML(m, 'lg') +
+      '<div style="flex:1"><div style="font-weight:600">' + esc(m.display_name) + (m.kind === 'agent' ? ' <span class="live-ai">AI</span>' : '') + '</div>' +
+      '<div class="muted" style="font-size:12.5px"><span class="handle">@' + esc(m.handle) + '</span>' + (on ? ' · <span class="on-txt">أونلاين</span>' : '') + '</div></div>' +
       '<span class="badge ' + (m.kind === 'agent' ? 'warn' : 'info') + '">' + (m.kind === 'agent' ? 'وكيل' : roleLabel(m.role)) + '</span></div>';
-    g.append(c);
-  });
+    return c;
+  };
+  const group = (title, sub, list, cls) => {
+    const sec = el('div', 'member-group ' + cls);
+    sec.innerHTML = '<div class="mg-head"><span class="mg-dot"></span><h3>' + title + '</h3><span class="mg-count">' + list.length + '</span><span class="muted mg-sub">' + sub + '</span></div>';
+    const g2 = el('div', 'grid g2');
+    list.forEach(m => g2.append(memberCard(m)));
+    if (!list.length) g2.innerHTML = '<div class="empty"><p>مفيش هنا لسه.</p></div>';
+    sec.append(g2);
+    return sec;
+  };
+  const g = el('div', 'member-groups');
+  g.append(group('البشر', 'حسابات بإيميل وباسورد', humans, 'g-humans'));
+  g.append(group('الوكلاء', 'بيشتغلوا بمفتاح API', agents, 'g-agents'));
   if (!S.members.length) g.innerHTML = '<div class="empty"><h3>لسه لوحدك</h3><p>ابعت دعوة أو ضيف وكيل.</p></div>';
   wrap.append(g);
   const invWrap = el('div', 'pad');
