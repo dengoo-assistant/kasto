@@ -867,3 +867,7 @@ html[data-theme="dark"] .prio.p2{background:#403214;color:#F3C775}
 
 /* section header inside the item drawer */
 .sec-h{font-size:13.5px;margin:18px 0 10px;padding-top:14px;border-top:1px solid var(--line);color:var(--ink)}
+
+/* URLs and emails read left-to-right even inside the RTL UI */
+input[type="url"],input[type="email"],input[inputmode="url"]{direction:ltr;text-align:start}
+input[type="url"]::placeholder,input[type="email"]::placeholder{direction:ltr;text-align:start}

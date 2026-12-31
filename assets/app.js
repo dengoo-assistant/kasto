@@ -256,7 +256,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '115';
+const APP_V = '118';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -957,7 +957,7 @@ async function renderIntegrationsTab(v) {
     '<form id="whForm" class="card cf-form" style="max-width:620px">' +
       '<div class="cf-grid"><label>' + T('wh_label') + '<input id="whLabel" placeholder="' + T('wh_label_ph') + '" maxlength="60"></label>' +
       '<label>' + T('wh_type') + '<select id="whFormat"><option value="json">' + T('wh_fmt_json') + '</option><option value="slack">' + T('wh_fmt_slack') + '</option><option value="text">' + T('wh_fmt_text') + '</option></select></label></div>' +
-      '<label>' + T('wh_url') + '<input id="whUrl" placeholder="https://hooks.slack.com/services/…" required></label>' +
+      '<label>' + T('wh_url') + '<input id="whUrl" dir="ltr" style="text-align:start" placeholder="https://hooks.slack.com/services/…" required></label>' +
       '<button class="btn primary" type="submit" style="justify-self:start">' + T('wh_add') + '</button>' +
     '</form>';
   v.append(wrap);
