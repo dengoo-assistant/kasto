@@ -425,7 +425,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '246';
+const APP_V = '247';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -529,7 +529,7 @@ async function loadProject(id) {
   if (!S.project) return;
   const pid = S.project.id;
   const [items, tasks, members, agents, notes, mentions] = await Promise.all([
-    api('/rest/v1/items?select=*&project_id=eq.' + pid + '&order=key.asc&limit=400'),
+    api('/rest/v1/items?select=*&project_id=eq.' + pid + '&order=position.asc,key.asc&limit=400'),
     api('/rest/v1/tasks?select=*,assignee:assignee_id(id,display_name,handle,kind)&project_id=eq.' + pid + '&order=created_at.desc&limit=100'),
     api('/rest/v1/project_members?select=role,email,profile:profile_id(id,display_name,handle,kind,email)&project_id=eq.' + pid),
     api('/rest/v1/profiles?select=id,display_name,handle,kind,email&kind=eq.agent&order=created_at.desc'),
