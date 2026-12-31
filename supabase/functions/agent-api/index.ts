@@ -151,7 +151,7 @@ async function handle(req: Request) {
     const load = async () => {
       const { data } = await db
         .from("agent_deliveries")
-        .select("id, task_id, channel, state, attempts, created_at, tasks:task_id(id,title,body,status,priority,due_at,project_id,item_id,projects:project_id(name,slug),items:item_id(*))")
+        .select("id, task_id, channel, state, attempts, created_at, source_kind, source_id, href, body, payload, tasks:task_id(id,title,body,status,priority,due_at,project_id,item_id,projects:project_id(name,slug),items:item_id(*))")
         .eq("agent_id", ctx.agentId)
         .in("state", ["pending", "sent"])
         .order("created_at", { ascending: true })
@@ -189,6 +189,38 @@ async function handle(req: Request) {
       payload: { delivery_id: id, via: "api" },
     });
     return json({ ok: true, delivery_id: id });
+  }
+
+  // POST /notes/:id/reply — answer a note (or a mention in one) in the same thread
+  if (parts[0] === "notes" && parts[1] && parts[2] === "reply" && req.method === "POST") {
+    if (!ctx.scopes.includes("comment")) return json({ error: "scope comment required" }, 403);
+    const body = await req.json().catch(() => ({ body: "" }));
+    const text = String(body?.body || "").trim();
+    if (!text) return json({ error: "body required" }, 400);
+
+    const { data: note } = await db.from("notes").select("id, project_id, body").eq("id", parts[1]).maybeSingle();
+    if (!note || !ctx.projectIds.includes(note.project_id)) return json({ error: "not found" }, 404);
+
+    // a note reply has no idempotency column of its own, so a repeat is recognised by the same
+    // agent writing the same text on the same note within the last few minutes
+    const idemKey = String(req.headers.get("idempotency-key") || body?.idempotency_key || "").trim();
+    if (idemKey) {
+      const { data: recent } = await db.from("note_replies")
+        .select("id, created_at, body")
+        .eq("note_id", note.id).eq("author_id", ctx.agentId)
+        .order("created_at", { ascending: false }).limit(5);
+      const dup = (recent ?? []).find((r: any) => String(r.body || "") === text &&
+        Date.now() - new Date(r.created_at).getTime() < 10 * 60 * 1000);
+      if (dup) return json({ ok: true, reply: { id: dup.id, created_at: dup.created_at } }, 200, { "idempotent-replayed": "true" });
+    }
+
+    const { data: reply, error } = await db.from("note_replies")
+      .insert({ note_id: note.id, author_id: ctx.agentId, body: text })
+      .select("id, created_at").single();
+    if (error) return json({ error: error.message }, 400);
+
+    const response = { ok: true, reply, href: body?.href || null };
+    return json(response);
   }
 
   // /tasks/:id...
