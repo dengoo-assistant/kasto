@@ -9,11 +9,70 @@ function setViewMode(m) {
   render();
 }
 
+/* ---------- saved views: a filter set plus the view it belongs to ----------
+   Kept per project on this device through one adapter, so a table can replace it later. */
+const SAVED = {
+  K: 'kasto-views',
+  all() { try { return JSON.parse(localStorage.getItem(this.K) || '{}') || {}; } catch { return {}; } },
+  proj() { return ((S.project && S.project.id) || 'none'); },
+  list() { return (this.all()[this.proj()] || []).slice(); },
+  add(v) {
+    const a = this.all(), pr = a[this.proj()] || [];
+    pr.push({ id: 'vw-' + Date.now().toString(36), ...v });
+    a[this.proj()] = pr;
+    try { localStorage.setItem(this.K, JSON.stringify(a)); } catch { }
+    return pr;
+  },
+  remove(id) {
+    const a = this.all();
+    a[this.proj()] = (a[this.proj()] || []).filter(x => x.id !== id);
+    try { localStorage.setItem(this.K, JSON.stringify(a)); } catch { }
+  },
+};
+window.SAVED = SAVED;
+
+function currentFilters() {
+  const f = {};
+  ['status', 'sev', 'area', 'kind', 'tag'].forEach(k => { if (ITEMS[k]) f[k] = ITEMS[k]; });
+  if (ITEMS.deliver) f.deliver = true;
+  return f;
+}
+
+function applySaved(v) {
+  ['status', 'sev', 'area', 'kind', 'tag'].forEach(k => { ITEMS[k] = (v.filters && v.filters[k]) || null; });
+  ITEMS.deliver = !!(v.filters && v.filters.deliver);
+  setViewMode(v.view || 'board');
+}
+
 function viewSwitch() {
   const wrap = el('div', 'view-switch');
   const cur = viewMode();
-  wrap.innerHTML = VIEWS.map(([k, l]) => '<button data-vm="' + k + '" class="' + (k === cur ? 'on' : '') + '">' + l + '</button>').join('');
+  const saved = (typeof SAVED !== 'undefined') ? SAVED.list() : [];
+  wrap.innerHTML = VIEWS.map(([k, l]) => '<button data-vm="' + k + '" class="' + (k === cur ? 'on' : '') + '">' + l + '</button>').join('') +
+    '<span class="vs-sep"></span>' +
+    '<button class="vs-save" data-vsave="1" title="احفظ العرض والفلاتر الحالية">+ حفظ</button>' +
+    (saved.length ? saved.map(v => '<span class="vs-chip" data-vapply="' + v.id + '">' + (v.name || 'عرض') + '<button class="vs-x" data-vdel="' + v.id + '" title="امسح">×</button></span>').join('') : '');
   wrap.querySelectorAll('[data-vm]').forEach(b => b.onclick = () => setViewMode(b.dataset.vm));
+  wrap.querySelectorAll('[data-vapply]').forEach(b => b.onclick = (e) => {
+    if (e.target.closest('[data-vdel]')) return;
+    const v = SAVED.list().find(x => x.id === b.dataset.vapply);
+    if (v) { applySaved(v); toast('العرض: ' + (v.name || '')); }
+  });
+  wrap.querySelectorAll('[data-vdel]').forEach(b => b.onclick = (e) => {
+    e.stopPropagation(); SAVED.remove(b.dataset.vdel); render(); toast('العرض اتمسح');
+  });
+  const sv = wrap.querySelector('[data-vsave]');
+  if (sv) sv.onclick = () => {
+    openModal('<h2>حفظ العرض</h2><p class="muted">بيتحفظ العرض الحالي مع الفلاتر اللي مفتوحة دلوقتي.</p>' +
+      '<div class="form-grid"><label>اسم العرض<input id="vwName" placeholder="مثال: أخطائي المفتوحة" maxlength="30"></label></div>' +
+      '<div class="actions"><button class="btn primary" id="vwOk">احفظ</button><button class="btn ghost" id="vwNo">إلغاء</button></div>');
+    document.querySelector('#vwNo').onclick = closeModal;
+    document.querySelector('#vwOk').onclick = () => {
+      const name = (document.querySelector('#vwName').value || '').trim() || 'عرض';
+      SAVED.add({ name, view: viewMode(), filters: currentFilters() });
+      closeModal(); render(); toast('العرض اتحفظ: ' + name);
+    };
+  };
   return wrap;
 }
 
