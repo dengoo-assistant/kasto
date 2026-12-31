@@ -472,6 +472,7 @@ function renderProject(v) {
         .map(([k, full, short]) => '<button data-tab="' + k + '" data-full="' + full + '" data-short="' + short + '" class="' + (S.tab === k ? 'on' : '') + '">' + full + '</button>').join('') +
     '</div>';
   v.append(head);
+  const tabsEl = head.querySelector('.proj-tabs');
   fitProjectTabs();
   const onTab = head.querySelector('.proj-tabs button.on');
   if (tabsEl && onTab && tabsEl.scrollWidth > tabsEl.clientWidth + 4) {
