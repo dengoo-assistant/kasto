@@ -533,7 +533,6 @@ const CANVAS = {
     if (!b || !this.wrap) return;
     const m = margin || 28;
     const W = this.wrap.clientWidth, H = this.wrap.clientHeight;
-    if (this.isFlow()) { this.animateTo(1, { x: 0, y: 0 }); this.wrap.scrollIntoView({ block: 'start' }); return; }
     // the header and the tab strip sit over the top of the canvas on a phone: fit inside what is
     // actually visible, or the first row opens half hidden behind the tabs
     let topInset = 0;
@@ -544,6 +543,12 @@ const CANVAS = {
         topInset = Math.max(0, Math.min(H * 0.45, tr.bottom - wr.top));
       }
     } catch { }
+    if (this.isFlow()) {
+      // stacked cards scroll inside a wrap that starts under the floating header: give the first
+      // card the header's height of room so it opens below the tabs, not behind them
+      try { this.wrap.style.paddingTop = topInset ? Math.round(topInset + 10) + 'px' : ''; } catch { }
+      this.animateTo(1, { x: 0, y: 0 }); this.wrap.scrollIntoView({ block: 'start' }); return;
+    }
     const availH = Math.max(120, H - topInset);
     const raw = Math.min((W - m * 2) / Math.max(1, b.w), (availH - m * 2) / Math.max(1, b.h));
     // never magnify past 100%: a two-card board should not blow up
