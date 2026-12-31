@@ -421,7 +421,7 @@ html[data-theme="dark"] .toast .t-act{background:#241F45;color:#C9BEFF}
 
 /* ---------- canvas in flow mode (narrow / short screens) ---------- */
 .canvas-wrap.flow{overflow:visible;min-height:0;cursor:default}
-.canvas-wrap.flow .wires{display:none}
+.canvas-wrap.flow .wires,.canvas-wrap.flow .dep-layer{display:none}
 .canvas-wrap.flow .canvas{position:static;transform:none!important;display:grid;gap:12px;padding:14px 16px calc(24px + env(safe-area-inset-bottom))}
 .canvas-wrap.flow .card-abs{position:relative;left:auto!important;top:auto!important;width:auto;max-width:none;cursor:pointer;padding:13px 15px}
 .canvas-wrap.flow .imgcard{padding:0}
