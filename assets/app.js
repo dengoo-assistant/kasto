@@ -1479,6 +1479,104 @@ function renderTimeline(host) {
   host.querySelectorAll('.tl-row').forEach(r => r.onclick = () => openTask(r.dataset.tid));
 }
 
+/* ---------- CSV in and out ----------
+   Export writes what a spreadsheet expects: a header row, quoted cells, a BOM so Arabic opens right
+   in Excel. Import reads the same shape back and creates the tasks it finds. */
+function csvCell(v) {
+  const t = v == null ? '' : String(v);
+  return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+}
+function csvRows(tasks) {
+  const head = ['title', 'status', 'assignee', 'due_at', 'priority', 'body'];
+  const lines = [head.join(',')];
+  tasks.forEach(t => {
+    lines.push([
+      csvCell(t.title || ''),
+      csvCell(t.status || 'open'),
+      csvCell((t.assignee && t.assignee.display_name) || ''),
+      csvCell(t.due_at ? new Date(t.due_at).toISOString().slice(0, 10) : ''),
+      csvCell(t.priority || ''),
+      csvCell(t.body || ''),
+    ].join(','));
+  });
+  return lines.join('\r\n');
+}
+function exportTasksCsv() {
+  const rows = (S.tasksAll || S.tasks || []);
+  if (!rows.length) return toast('مفيش مهام تتصدر');
+  const blob = new Blob(['\uFEFF' + csvRows(rows)], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = ((S.project && S.project.slug) || 'kasto') + '-tasks.csv';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast('اتصدّر ' + rows.length + ' مهمة');
+}
+function parseCsv(text) {
+  const out = [];
+  let row = [], cell = '', q = false;
+  const t = String(text || '').replace(/^\uFEFF/, '');
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) {
+      if (c === '"' && t[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') q = false;
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(cell); cell = ''; }
+    else if (c === '\n') { row.push(cell); out.push(row); row = []; cell = ''; }
+    else if (c !== '\r') cell += c;
+  }
+  if (cell.length || row.length) { row.push(cell); out.push(row); }
+  return out.filter(r => r.some(x => String(x).trim() !== ''));
+}
+async function importTasksCsv(file) {
+  const text = await file.text();
+  const rows = parseCsv(text);
+  if (rows.length < 2) return toast('الملف فاضي أو مش CSV');
+  const head = rows[0].map(h => h.trim().toLowerCase());
+  const idx = (k) => head.indexOf(k);
+  const ti = idx('title'), si = idx('status'), ai = idx('assignee'), di = idx('due_at'), pi = idx('priority'), bi = idx('body');
+  if (ti < 0) return toast('الملف لازم يكون فيه عمود title');
+  const byName = new Map(mentionPeople(true).map(p => [String(p.name || '').trim().toLowerCase(), p.id]));
+  const made = [];
+  for (const r of rows.slice(1, 201)) {
+    const title = String(r[ti] || '').trim(); if (!title) continue;
+    const who = ai >= 0 ? String(r[ai] || '').trim().toLowerCase() : '';
+    const due = di >= 0 ? String(r[di] || '').trim() : '';
+    const row = {
+      project_id: S.project.id, title, status: (si >= 0 ? String(r[si] || '').trim() : '') || 'open',
+      assignee_id: who ? (byName.get(who) || null) : null,
+      due_at: /^\d{4}-\d{2}-\d{2}$/.test(due) ? new Date(due + 'T12:00:00').toISOString() : null,
+      priority: pi >= 0 ? (Number(r[pi]) || null) : null,
+      body: bi >= 0 ? String(r[bi] || '') : null,
+      created_by: S.me ? S.me.id : null,
+    };
+    made.push(row);
+  }
+  if (!made.length) return toast('مفيش صفوف فيها عنوان');
+  try {
+    await api('/rest/v1/tasks', { method: 'POST', body: JSON.stringify(made) });
+    toast('اتضاف ' + made.length + ' مهمة من الملف');
+    await refreshProject();
+  } catch (e) { toast('الاستيراد فشل: ' + e.message); }
+}
+
+function csvDialog() {
+  openModal('<h2>CSV</h2><p class="muted">صدّر مهام البورد، أو استورد مهام من ملف — العمود الأساسي اسمه <b>title</b>، وبعده status و assignee و due_at و priority و body.</p>' +
+    '<div class="actions"><button class="btn primary" id="csvOut">تصدير المهام</button>' +
+    '<label class="btn" style="cursor:pointer">استيراد ملف<input id="csvIn" type="file" accept=".csv,text/csv" hidden></label>' +
+    '<button class="btn ghost" id="csvClose">اقفل</button></div>');
+  document.querySelector('#csvClose').onclick = closeModal;
+  document.querySelector('#csvOut').onclick = () => { exportTasksCsv(); closeModal(); };
+  const inp = document.querySelector('#csvIn');
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0]; if (!f) return;
+    closeModal();
+    await importTasksCsv(f);
+  };
+}
+
 /* ---------- the bin ----------
    Deleting a task keeps it here with its whole shape, so nothing a person removed is gone for good.
    Local to this board until a deleted_at column exists on tasks. */
@@ -1584,6 +1682,7 @@ function renderTasksTab(v) {
   wrap.innerHTML = '<div class="spread" style="margin-bottom:14px"><div><h2 style="font-size:17px">المهام</h2><div class="muted">تاسكات المشروع — بشر ووكلاء على نفس الجدول.</div></div>' +
     '<div class="row"><div class="sortseg" id="tvSeg">' + (typeof VIEWS !== 'undefined' ? VIEWS : [['board', 'بورد'], ['list', 'ليست'], ['timeline', 'تايم لاين'], ['calendar', 'كالندر']]).map(([k, l]) =>
       '<button class="seg' + (TV.mode === k ? ' on' : '') + '" data-tv="' + k + '">' + (LANG === 'en' ? ({ board: 'Board', list: 'List', timeline: 'Timeline', calendar: 'Calendar' })[k] : l) + '</button>').join('') + '</div>' +
+    '<button class="btn ghost" id="tfCsv" title="استيراد وتصدير CSV">CSV</button>' +
     '<button class="btn ghost" id="tfTrash" title="سلة المهملات">السلة' + ((typeof TRASH !== 'undefined' && TRASH.list().length) ? ' (' + TRASH.list().length + ')' : '') + '</button>' +
     '<button class="btn primary" data-go="task">+ تاسك</button></div></div>';
   wrap.insertAdjacentHTML('beforeend', '<div class="tf-bar">' +
@@ -1616,6 +1715,8 @@ function renderTasksTab(v) {
   wireBar();
   const tb = document.getElementById('tfTrash');
   if (tb) tb.onclick = () => trashPanel();
+  const cb = document.getElementById('tfCsv');
+  if (cb) cb.onclick = () => csvDialog();
   const paint = () => {
     const cnt = document.getElementById('tfCount');
     if (cnt) cnt.textContent = (S.tasks || []).length + ' من ' + ((S.tasksAll || []).length) + ' مهمة';
