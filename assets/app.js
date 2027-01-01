@@ -159,11 +159,17 @@ async function refreshSession() {
   if (S.refreshing) return S.refreshing;
   S.refreshing = (async () => {
     try {
-      const r = await fetch(CFG.url + '/auth/v1/token?grant_type=refresh_token', {
-        method: 'POST',
-        headers: { apikey: CFG.anon, 'content-type': 'application/json' },
-        body: JSON.stringify({ refresh_token: S.session.refresh_token })
-      });
+      const rc = new AbortController();
+      const rk = setTimeout(() => { try { rc.abort(); } catch { } }, 8000);
+      let r;
+      try {
+        r = await fetch(CFG.url + '/auth/v1/token?grant_type=refresh_token', {
+          method: 'POST',
+          headers: { apikey: CFG.anon, 'content-type': 'application/json' },
+          body: JSON.stringify({ refresh_token: S.session.refresh_token }),
+          signal: rc.signal
+        });
+      } finally { clearTimeout(rk); }
       if (!r.ok) return false;
       const d = await r.json();
       if (!d.access_token) return false;
@@ -426,7 +432,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '256';
+const APP_V = '262';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -562,6 +568,30 @@ function buildFeed() {
 /* ---------- shell ---------- */
 function showAuth() {
   try { initAuthArt(); } catch { } $('#boot').hidden = true; $('#auth').hidden = false; $('#app').hidden = true; paintInviteBanner(); }
+/* nothing may leave #boot on screen: any failed boot lands somewhere a person can act */
+function bootFail(msg) {
+  try {
+    const boot = $('#boot');
+    if (boot) { boot.hidden = true; boot.style.display = 'none'; }
+    showAuth();
+    const err = $('#authErr');
+    if (err) {
+      err.textContent = msg || 'حصلت مشكلة في التحميل — اضغط تحديث وجرب تاني.';
+      err.hidden = false;
+      if (!err.dataset.retry) {
+        err.dataset.retry = '1';
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'btn primary';
+        b.style.marginTop = '10px';
+        b.textContent = 'تحديث';
+        b.onclick = () => location.reload();
+        err.appendChild(b);
+      }
+    }
+  } catch { }
+}
+
 function showApp() { $('#boot').hidden = true; $('#auth').hidden = true; $('#app').hidden = false; paintShell(); startDomI18n(); translateDom(document.body); }
 
 function paintShell() {
@@ -4517,18 +4547,25 @@ async function route() {
   }
 
   (async () => {
-    if (!S.session) { await route(); return; }
+    if (!S.session) { try { await route(); } catch { } const b0 = $('#boot'); if (b0 && !b0.hidden) bootFail(); return; }
     /* if the saved session cannot be proven inside 8s, the person gets the sign-in
        screen instead of a spinner that never stops */
     const guard = setTimeout(async () => {
       const boot = $('#boot');
       if (!boot || boot.hidden) return;
-      const ok = await refreshSession();
-      if (!ok) sessionDead('الجلسة انتهت — ادخل تاني.');
+      let ok = false;
+      try { ok = await refreshSession(); } catch { ok = false; }
+      if (!ok) { sessionDead('الجلسة انتهت — ادخل تاني.'); return; }
+      /* a proven session that still shows no screen is a failed render, not a slow one */
+      try { await loadMe(); startRealtime(); await route(); } catch { }
+      const b2 = $('#boot');
+      if (b2 && !b2.hidden) bootFail();
     }, 8000);
     try { await loadMe(); startRealtime(); await route(); }
     catch { sessionDead('الجلسة انتهت — ادخل تاني.'); }
     finally { clearTimeout(guard); }
+    const bf = $('#boot');
+    if (bf && !bf.hidden) setTimeout(() => { const b3 = $('#boot'); if (b3 && !b3.hidden) bootFail(); }, 4000);
   })();
 })();
 
