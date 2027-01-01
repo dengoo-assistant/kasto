@@ -554,7 +554,7 @@ function buildFeed() {
     ...S.notes.map(n => ({ at: n.created_at, who: n.author, kind: 'note', text: n.body, item: byItem.get(n.item_id) || null })),
     ...S.notes.flatMap(n => (n.replies || []).map(r => ({ at: r.created_at, who: r.author, kind: 'reply', text: r.body, item: byItem.get(n.item_id) || null }))),
     ...S.tasks.map(t => ({ at: t.created_at, who: t.assignee, kind: 'task', text: t.title, status: t.status })),
-    ...(S.mentions || []).map(m => ({ at: m.created_at, who: m.actor, kind: 'mention', text: '@' + ((m.target && (m.target.handle || m.target.display_name)) || ''), href: m.href }))
+    ...(S.mentions || []).map(m => ({ at: m.created_at, who: m.actor, kind: 'mention', text: '\u200E@' + ((m.target && (m.target.handle || m.target.display_name)) || ''), href: m.href }))
   ].filter(x => x.at);
   return rows.sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 40);
 }

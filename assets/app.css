@@ -1762,3 +1762,13 @@ html[data-theme="dark"] .mp-h{color:#8E8BA3}
 .ptr-spin{width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;display:none}
 .ptr.busy .ptr-spin{display:block;animation:ptrSpin .7s linear infinite}
 @keyframes ptrSpin{to{transform:rotate(360deg)}}
+
+/* a phone must never wobble sideways: the wide bits scroll inside their own box,
+   and a long handle/email wraps instead of pushing the card past the screen */
+.view-switch{max-width:100%;overflow-x:auto;scrollbar-width:none}
+.view-switch::-webkit-scrollbar{display:none}
+.member-groups{grid-template-columns:minmax(0,1fr)}
+.member-group{min-width:0}
+.member-card{overflow:hidden}
+.member-card .row{min-width:0;flex-wrap:wrap}
+.member-card .handle,.member-card .m-mail{overflow-wrap:anywhere}
