@@ -1,5 +1,5 @@
 /* Kasto service worker — offline shell for the app, never caches API calls. */
-const CACHE = 'kasto-v9';
+const CACHE = 'kasto-v10';
 // only the shell document is precached: assets are cached at runtime under their real,
 // versioned URLs, so a new deploy can never be served from an old precache list
 const SHELL = ['./', './index.html', './manifest.json'];
