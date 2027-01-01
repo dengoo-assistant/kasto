@@ -155,7 +155,7 @@ function paintAvatarHues(root) {
 }
 
 async function refreshSession() {
-  if (!S.session || !S.session.refresh_token) return false;
+  if (!S.session || !S.session.refresh_token) return 'dead';
   if (S.refreshing) return S.refreshing;
   S.refreshing = (async () => {
     try {
@@ -170,16 +170,18 @@ async function refreshSession() {
           signal: rc.signal
         });
       } finally { clearTimeout(rk); }
-      if (!r.ok) return false;
+      /* only a rejected refresh token kills the session; a network hiccup must not */
+      if (r.status === 400 || r.status === 401) return 'dead';
+      if (!r.ok) return 'net';
       const d = await r.json();
-      if (!d.access_token) return false;
+      if (!d.access_token) return 'net';
       saveSession(Object.assign({}, S.session, {
         access_token: d.access_token,
         refresh_token: d.refresh_token || S.session.refresh_token,
         expires_at: d.expires_at || null
       }));
-      return true;
-    } catch { return false; }
+      return 'ok';
+    } catch { return 'net'; }
     finally { S.refreshing = null; }
   })();
   return S.refreshing;
@@ -207,8 +209,10 @@ async function api(path, opts = {}, _retried) {
     res = await fetch(CFG.url + path, { ...opts, headers, signal: ctl.signal });
   } finally { clearTimeout(killer); }
   if (res.status === 401 && !_retried && S.session && S.session.refresh_token) {
-    if (await refreshSession()) return api(path, opts, true);
-    sessionDead();
+    const rs = await refreshSession();
+    if (rs === 'ok') return api(path, opts, true);
+    if (rs === 'dead') sessionDead();
+    throw new Error('network');
   } else if (res.status === 401 && S.session) {
     sessionDead();
   }
@@ -432,7 +436,7 @@ const I18N = {
     wh_label_ph: 'e.g. Team channel', f_label_ph: 'e.g. Version', f_opts_ph: 'High, Medium, Low'
   }
 };
-const APP_V = '262';
+const APP_V = '263';
 let LANG = 'ar';
 try { LANG = localStorage.getItem('kasto.lang') || 'ar'; } catch { }
 function T(k) { return (I18N[LANG] && I18N[LANG][k]) || I18N.ar[k] || k; }
@@ -4553,14 +4557,15 @@ async function route() {
     const guard = setTimeout(async () => {
       const boot = $('#boot');
       if (!boot || boot.hidden) return;
-      let ok = false;
-      try { ok = await refreshSession(); } catch { ok = false; }
-      if (!ok) { sessionDead('الجلسة انتهت — ادخل تاني.'); return; }
+      let rs = 'net';
+      try { rs = await refreshSession(); } catch { rs = 'net'; }
+      if (rs === 'dead') { sessionDead('الجلسة انتهت — ادخل تاني.'); return; }
+      if (rs !== 'ok') { bootFail('مش قادرين نوصل للسيرفر — اضغط تحديث وجرب تاني.'); return; }
       /* a proven session that still shows no screen is a failed render, not a slow one */
       try { await loadMe(); startRealtime(); await route(); } catch { }
       const b2 = $('#boot');
       if (b2 && !b2.hidden) bootFail();
-    }, 8000);
+    }, 12000);
     try { await loadMe(); startRealtime(); await route(); }
     catch { sessionDead('الجلسة انتهت — ادخل تاني.'); }
     finally { clearTimeout(guard); }
