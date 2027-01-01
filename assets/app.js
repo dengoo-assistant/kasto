@@ -953,7 +953,9 @@ async function spawnRecurrence(t) {
 /* ---------- a task's history, built from its own event log ---------- */
 function logEvent(taskId, type, payload) {
   if (!taskId || !S.me) return Promise.resolve();
-  return api('/rest/v1/task_events', { method: 'POST', body: JSON.stringify([{ task_id: taskId, actor_id: S.me.id, type: type, payload: payload || {} }]) }).catch(() => {});
+  // the history is part of the record: if it cannot be written, say so instead of hiding it
+  return api('/rest/v1/task_events', { method: 'POST', body: JSON.stringify([{ task_id: taskId, actor_id: S.me.id, type: type, payload: payload || {} }]) })
+    .catch(e => { toast('السجل مش اتكتب: ' + (e && e.message ? e.message : e)); });
 }
 
 const HIST_LABEL = { created: 'اتعملت', status: 'تغيير حالة', comment: 'تعليق', approved: 'موافقة', rejected: 'رفض', acked: 'تأكيد استلام', notified: 'اتبعتت للوكيل' };
@@ -1301,7 +1303,7 @@ function repaintDepChips() {
 async function openTask(id) {
   const t = S.tasks.find(x => x.id === id); if (!t) return;
   const a = t.assignee;
-  openModal('<div class="task-detail"><div class="td-h"><h2>' + esc(t.title) + '</h2><button class="btn ghost sm" id="tdClose">اقفل</button></div>' +
+  openModal('<div class="task-detail"><div class="td-h"><input class="td-title" id="tdTitle" value="' + esc(t.title) + '" aria-label="' + (LANG === 'en' ? 'Task title' : 'عنوان التاسك') + '"><button class="btn ghost sm" id="tdClose">اقفل</button></div>' +
     '<div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:12px">' +
       '<span class="badge ' + (t.status === 'done' ? 'ok' : t.status === 'blocked' ? 'bad' : 'info') + '">' + esc(statusLabel(t.status)) + '</span>' +
       (a ? '<span class="badge"><span class="avatar xs ' + (a.kind === 'agent' ? 'agent' : '') + '">' + esc(initials(a.display_name)) + '</span> ' + esc(a.display_name) + '</span>' : '') +
@@ -1314,7 +1316,7 @@ async function openTask(id) {
       '<input type="date" id="tdStart" value="' + esc((t.start_at || '').slice(0, 10)) + '"></label>' +
       '<label>' + (LANG === 'en' ? 'Due' : 'الاستحقاق') +
       '<input type="date" id="tdDue" value="' + esc((t.due_at || '').slice(0, 10)) + '"></label></div>' +
-    (t.body ? '<p class="td-body">' + esc(t.body) + '</p>' : '') +
+    '<textarea class="td-body-edit" id="tdBodyEdit" rows="2" placeholder="' + (LANG === 'en' ? 'What is needed, exactly' : 'إيه المطلوب بالظبط') + '">' + esc(t.body || '') + '</textarea>' +
     '<div class="td-status">' + [['open', 'جديد'], ['in_progress', 'شغال'], ['review', 'مراجعة'], ['done', 'خلص'], ['blocked', 'متوقف']].map(([k, l]) =>
       '<button class="seg' + (t.status === k ? ' on' : '') + '" data-tst="' + k + '">' + l + '</button>').join('') + '</div>' +
     '<div class="td-prio"><span class="td-prio-lab">' + (LANG === 'en' ? 'Priority' : 'الأولوية') + '</span>' +
@@ -1328,7 +1330,7 @@ async function openTask(id) {
     '<div class="td-fields" id="tdFields"></div>' +
     '<div class="td-deps" id="tdDeps"></div>' +
     '<div class="td-subs" id="tdSubs"></div>' +
-    '<div class="td-danger"><button class="btn ghost sm danger" id="tdTrash" type="button">ارمِ المهمة في السلة</button></div>' +
+    (isBoardAdmin() ? '<div class="td-danger"><button class="btn ghost sm danger" id="tdTrash" type="button">شيلها من عندك</button></div>' : '') +
     '<h4 style="font-size:13.5px;margin:16px 0 8px">التعليقات</h4><div id="tdComments"><div class="skel skel-line"></div><div class="skel skel-line short"></div></div>' +
     '<h4 style="font-size:13.5px;margin:18px 0 8px">السجل <span class="muted" style="font-weight:400">— كل تغيير، وممكن ترجّع حالة قديمة</span></h4><div id="tdHistory"><div class="skel skel-line"></div><div class="skel skel-line short"></div></div>' +
     '<form class="note-form" id="tdForm" style="margin-top:10px"><textarea id="tdText" rows="2" placeholder="اكتب تعليق… اكتب @ لمنشن حد"></textarea><button class="btn primary sm" type="submit" style="justify-self:end">إرسال</button></form></div>');
@@ -1336,6 +1338,30 @@ async function openTask(id) {
   const hHost = document.getElementById('tdHistory');
   if (hHost) hHost.dataset.taskId = id;
   $('#tdClose').onclick = closeModal;
+  // a task's words are not carved in stone: the title and the details stay editable, and a
+  // failed save puts the old value back instead of leaving a lie on the screen
+  const saveField = async (field, value) => {
+    const cur = field === 'title' ? t.title : (t.body || '');
+    if ((value || '') === (cur || '')) return;
+    if (field === 'title' && !value) { toast('العنوان ماينفعش يبقى فاضي'); const el = document.getElementById('tdTitle'); if (el) el.value = cur || ''; return; }
+    const box = document.getElementById(field === 'title' ? 'tdTitle' : 'tdBodyEdit');
+    try {
+      await apiWrite('/rest/v1/tasks?id=eq.' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ [field]: value || null }) });
+      t[field] = value || null;
+      if (field === 'title' && window.__repaintTasks) window.__repaintTasks();
+      toast(field === 'title' ? 'العنوان اتحفظ' : 'التفاصيل اتحفظت');
+    } catch (e) {
+      toast('مش اتحفظ: ' + (e && e.message ? e.message : e));
+      if (box) box.value = cur || '';
+    }
+  };
+  const titleInp = document.getElementById('tdTitle');
+  if (titleInp) {
+    titleInp.onblur = () => saveField('title', titleInp.value.trim());
+    titleInp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); titleInp.blur(); } };
+  }
+  const bodyInp = document.getElementById('tdBodyEdit');
+  if (bodyInp) bodyInp.onblur = () => saveField('body', bodyInp.value.trim());
   const wireDate = (sel, field) => {
     const inp = $(sel); if (!inp) return;
     inp.onchange = async () => {
@@ -1456,7 +1482,9 @@ async function openTask(id) {
       t.status = b.dataset.tst;
       if (prev !== t.status) logEvent(id, 'status', { status: t.status, from: prev });
       toast('الحالة: ' + statusLabel(t.status));
-      closeModal();
+      // stay on the task: changing the status is one step, not the end of the visit
+      document.querySelectorAll('[data-tst]').forEach(x => x.classList.toggle('on', x.dataset.tst === t.status));
+      const badge = document.querySelector('.task-detail .td-h .badge');
       if (b.dataset.tst === 'done') spawnRecurrence(t);
       if (window.__repaintTasks) window.__repaintTasks();
     } catch (err) { toast('مش اتحفظ: ' + err.message); }
@@ -1659,7 +1687,7 @@ function trashTask(t) {
   S.tasks = (S.tasks || []).filter(x => x.id !== t.id);
   try { closeModal(); } catch { }
   render();
-  toast('المهمة اترمت في السلة');
+  toast('اتشالت من عندك بس — باقي الأعضاء لسه شايفينها');
 }
 
 function trashPanel() {
@@ -2144,6 +2172,13 @@ function renderMembersTab(v) {
 }
 const roleLabel = (r) => ({ owner: 'مالك', admin: 'أدمن', reviewer: 'مراجع', viewer: 'مشاهد' }[r] || r || 'مشاهد');
 /* only the project owner hands out roles; everyone else sees the role as a badge */
+// deleting a task is the board's one destructive act: an owner or an admin, nobody else
+function isBoardAdmin() {
+  if (!S.project || !S.me) return false;
+  const mine = (S.members || []).find(m => m.id === S.me.id);
+  return !!mine && (mine.role === 'owner' || mine.role === 'admin');
+}
+
 function canManageRoles() {
   if (!S.project || !S.me) return false;
   const mine = (S.members || []).find(m => m.id === S.me.id);
@@ -4058,11 +4093,33 @@ function attachMentions(ta) {
 }
 
 async function saveMentions(ta, ctx) {
+  if (!S.project || !S.me) return;
   const picked = (ta && ta._picked) || [];
-  if (!picked.length || !S.project || !S.me) return;
-  const rows = picked.map(p => ({ project_id: S.project.id, source_kind: ctx.kind, source_id: ctx.id, target_id: p.id, actor_id: S.me.id, href: ctx.href }));
-  try { await api('/rest/v1/mentions', { method: 'POST', body: JSON.stringify(rows) }); } catch (e) { }
-  ta._picked = [];
+  const text = (ta && ta.value) || '';
+  // a handle typed by hand is a mention too. Anything that reads like @someone is looked up:
+  // a hit becomes a real mention (and a delivery for an agent), a miss is said out loud.
+  const byHandle = new Map();
+  (S.members || []).forEach(m => { if (m && m.handle) byHandle.set(String(m.handle).toLowerCase(), m); });
+  (S.agents || []).forEach(a => { if (a && a.handle) byHandle.set(String(a.handle).toLowerCase(), a); });
+  const targets = new Map();
+  picked.forEach(p => { if (p && p.id) targets.set(p.id, p); });
+  const unknown = [];
+  const re = /@([A-Za-z0-9][A-Za-z0-9._-]{2,})/g;
+  let m;
+  while ((m = re.exec(text))) {
+    const h = m[1].toLowerCase().replace(/[._-]+$/, '');
+    const hit = byHandle.get(h);
+    if (hit && hit.id) targets.set(hit.id, hit); else unknown.push('@' + m[1]);
+  }
+  if (unknown.length) toast('مفيش حد بالاسم ده: ' + Array.from(new Set(unknown)).join('، '));
+  if (ta) ta._picked = [];
+  if (!targets.size) return;
+  const rows = Array.from(targets.values()).map(p => ({ project_id: S.project.id, source_kind: ctx.kind, source_id: ctx.id, target_id: p.id, actor_id: S.me.id, href: ctx.href }));
+  try {
+    await api('/rest/v1/mentions', { method: 'POST', headers: { prefer: 'resolution=ignore-duplicates,return=representation' }, body: JSON.stringify(rows) });
+  } catch (e) {
+    toast('المنشن مش اتحفظ: ' + (e && e.message ? e.message : e));
+  }
 }
 
 /* ---------- realtime (live notifications, no polling) ---------- */

@@ -1774,3 +1774,12 @@ html[data-theme="dark"] .mp-h{color:#8E8BA3}
 .member-card .handle,.member-card .m-mail{overflow-wrap:anywhere}
 /* a line that starts with @ and a latin handle must read left to right, not flip in an RTL page */
 .af-x{unicode-bidi:plaintext}
+/* a task's title and details are editable in place: they look like text until you touch them */
+.td-title{font:inherit;font-size:18px;font-weight:700;color:inherit;background:transparent;border:1px solid transparent;
+  border-radius:9px;padding:3px 8px;margin-inline-start:-8px;min-width:0;flex:1 1 auto}
+.td-title:hover{border-color:var(--line)}
+.td-title:focus{outline:none;border-color:var(--brand);background:#fff}
+.td-body-edit{width:100%;font:inherit;font-size:13.5px;line-height:1.55;color:var(--ink-2);background:transparent;
+  border:1px dashed transparent;border-radius:10px;padding:8px 10px;resize:vertical;min-height:40px}
+.td-body-edit:hover{border-color:var(--line)}
+.td-body-edit:focus{outline:none;border-color:var(--brand);background:#fff}
