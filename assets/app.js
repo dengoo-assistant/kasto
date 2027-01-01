@@ -582,6 +582,7 @@ function paintShell() {
     fp.innerHTML = people.slice(0, 4).map(p => '<span class="avatar ' + (p.kind === 'agent' ? 'agent' : '') + '" style="--h:' + personHue(p.display_name) + '" title="' + esc(p.display_name) + '">' + esc(initials(p.display_name)) + (liveIds.has(p.id) ? '<i class="on"></i>' : '') + '</span>').join('');
     if (more) { more.hidden = people.length <= 4; more.textContent = people.length > 4 ? '+' + (people.length - 4) : ''; }
   }
+  bindPullToRefresh();
 }
 
 /* ---------- views ---------- */
@@ -4530,6 +4531,102 @@ if ('serviceWorker' in navigator) {
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', paint); else paint();
 })();
+
+/* ---------- pull to refresh: the phone gesture, on the board only ----------
+   A phone user pulls down from the top of a board screen and the data reloads in place.
+   Only on a touch device: a desktop mouse never gets it, and a horizontal swipe inside the
+   kanban is left alone (the pull has to be clearly vertical before it takes over). */
+const PTR = { armed: false, pulling: false, y0: 0, x0: 0, dy: 0, bar: null, busy: false };
+
+function ptrTouch() {
+  try {
+    if (matchMedia('(pointer: coarse)').matches) return true;
+    return (navigator.maxTouchPoints || 0) > 0 && innerWidth <= 900;
+  } catch { return false; }
+}
+
+function ptrBar() {
+  if (PTR.bar && PTR.bar.isConnected) return PTR.bar;
+  const b = el('div', 'ptr');
+  b.innerHTML = '<span class="ptr-spin"></span><span class="ptr-txt"></span>';
+  document.body.append(b);
+  PTR.bar = b;
+  return b;
+}
+
+function ptrPaint(dy, label, ready) {
+  const b = ptrBar();
+  b.classList.add('on');
+  b.classList.toggle('ready', !!ready);
+  b.style.transform = 'translate(-50%,' + (dy - 58) + 'px)';
+  b.style.opacity = String(Math.min(1, dy / 42));
+  b.querySelector('.ptr-txt').textContent = label;
+}
+
+function ptrArm(y, x) {
+  if (!ptrTouch() || PTR.busy) return false;
+  const host = $('#view');
+  if (!host || host.scrollTop > 0) return false;
+  PTR.armed = true; PTR.pulling = false; PTR.y0 = y; PTR.x0 = x; PTR.dy = 0;
+  return true;
+}
+
+function ptrDrag(y, x, ev) {
+  if (!PTR.armed) return;
+  const dy = y - PTR.y0, dx = x - PTR.x0;
+  if (!PTR.pulling) {
+    if (Math.abs(dy) < 8) return;
+    // upward, or mostly sideways: this is a scroll or the kanban, not a pull
+    if (dy <= 0 || Math.abs(dy) < Math.abs(dx) * 1.2) { PTR.armed = false; return; }
+    PTR.pulling = true;
+  }
+  if (ev && ev.cancelable) ev.preventDefault();
+  const damp = Math.min(112, dy * 0.55);
+  PTR.dy = damp;
+  ptrPaint(damp, damp >= 64 ? 'سيب للتحديث' : 'اسحب للتحديث', damp >= 64);
+}
+
+async function ptrDrop() {
+  if (!PTR.armed) return;
+  const go = PTR.pulling && PTR.dy >= 64;
+  PTR.armed = false; PTR.pulling = false;
+  const b = ptrBar();
+  if (!go) { b.classList.remove('on', 'ready'); b.style.transform = 'translate(-50%,-58px)'; b.style.opacity = '0'; return; }
+  PTR.busy = true;
+  b.classList.add('on', 'ready', 'busy');
+  b.querySelector('.ptr-txt').textContent = 'بيحدّث…';
+  b.style.transform = 'translate(-50%,10px)';
+  b.style.opacity = '1';
+  let ok = true;
+  try {
+    if (S.project) await loadProject(S.project.id); else await loadProjects();
+    render();
+  } catch (e) { ok = false; }
+  b.querySelector('.ptr-txt').textContent = ok ? 'اتحدّث' : 'التحديث فشل';
+  await new Promise(r => setTimeout(r, ok ? 420 : 900));
+  PTR.busy = false;
+  b.classList.remove('on', 'ready', 'busy');
+  b.style.transform = 'translate(-50%,-58px)';
+  b.style.opacity = '0';
+}
+
+function bindPullToRefresh() {
+  const host = $('#view');
+  if (!host || host.dataset.ptr) return;
+  host.dataset.ptr = '1';
+  host.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) ptrArm(e.touches[0].clientY, e.touches[0].clientX);
+  }, { passive: true });
+  host.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 1) ptrDrag(e.touches[0].clientY, e.touches[0].clientX, e);
+  }, { passive: false });
+  host.addEventListener('touchend', () => ptrDrop());
+  host.addEventListener('touchcancel', () => { PTR.armed = false; PTR.pulling = false; });
+  // the same gesture with a mouse, so it can be exercised outside a phone; the touch gate above still applies
+  host.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' && e.buttons === 1) ptrArm(e.clientY, e.clientX); });
+  host.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && e.buttons === 1) ptrDrag(e.clientY, e.clientX, null); });
+  host.addEventListener('pointerup', (e) => { if (e.pointerType === 'mouse') ptrDrop(); });
+}
 
 /* ---------- one place that fixes numbers as they are typed ----------
    The board used to take whatever the keyboard produced. Now any numeric box normalizes its
