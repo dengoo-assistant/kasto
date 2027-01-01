@@ -1772,3 +1772,5 @@ html[data-theme="dark"] .mp-h{color:#8E8BA3}
 .member-card{overflow:hidden}
 .member-card .row{min-width:0;flex-wrap:wrap}
 .member-card .handle,.member-card .m-mail{overflow-wrap:anywhere}
+/* a line that starts with @ and a latin handle must read left to right, not flip in an RTL page */
+.af-x{unicode-bidi:plaintext}
